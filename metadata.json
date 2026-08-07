@@ -1,5 +1,5 @@
 {
-  "name": "AV Player",
+  "name": "Audity",
   "description": "Production-Ready Native Android Local Music Player",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

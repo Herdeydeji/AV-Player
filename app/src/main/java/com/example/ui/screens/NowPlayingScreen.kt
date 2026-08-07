@@ -371,7 +371,8 @@ fun NowPlayingScreen(
             onDismiss = { showQueueSheet = false },
             onSongClick = { /* Click handled inside sheet */ },
             onRemoveFromQueue = onRemoveFromQueue,
-            onClearQueue = onClearQueue
+            onClearQueue = onClearQueue,
+            onFavoriteToggle = onToggleFavorite
         )
     }
 }

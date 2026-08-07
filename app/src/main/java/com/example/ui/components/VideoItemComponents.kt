@@ -30,6 +30,71 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 @Composable
+fun VideoThumbnailContainer(
+    thumbnailUri: String?,
+    contentUri: android.net.Uri,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var isError by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isError) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(thumbnailUri?.takeIf { it.isNotEmpty() } ?: contentUri)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                onError = { isError = true },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (isError || thumbnailUri.isNullOrEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Movie,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "VIDEO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                        fontSize = 9.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun VideoItemCard(
     video: Video,
     isFavorite: Boolean,
@@ -45,7 +110,6 @@ fun VideoItemCard(
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
-    val context = LocalContext.current
 
     Card(
         modifier = modifier
@@ -60,15 +124,11 @@ fun VideoItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(115.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(video.contentUri)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = video.title,
-                    contentScale = ContentScale.Crop,
+                VideoThumbnailContainer(
+                    thumbnailUri = video.thumbnailUri,
+                    contentUri = video.contentUri,
+                    title = video.title,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -243,15 +303,11 @@ fun VideoItemRow(
                 modifier = Modifier
                     .size(width = 96.dp, height = 64.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(video.contentUri)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = video.title,
-                    contentScale = ContentScale.Crop,
+                VideoThumbnailContainer(
+                    thumbnailUri = video.thumbnailUri,
+                    contentUri = video.contentUri,
+                    title = video.title,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -468,15 +524,11 @@ fun VideoProgressCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(120.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(progress.video.contentUri)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = progress.video.title,
-                    contentScale = ContentScale.Crop,
+                VideoThumbnailContainer(
+                    thumbnailUri = progress.video.thumbnailUri,
+                    contentUri = progress.video.contentUri,
+                    title = progress.video.title,
                     modifier = Modifier.fillMaxSize()
                 )
 

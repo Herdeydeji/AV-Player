@@ -8,9 +8,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +34,7 @@ fun LibraryScreen(
     sortOrder: SortOrder,
     playlists: List<Playlist>,
     initialTab: Int = 0,
+    isScanning: Boolean = false,
     onSongClick: (Song, List<Song>) -> Unit,
     onPlayAll: (List<Song>) -> Unit,
     onShuffleAll: (List<Song>) -> Unit,
@@ -158,40 +157,79 @@ fun LibraryScreen(
             when (selectedTab) {
                 0 -> {
                     // SONGS TAB
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(songs, key = { it.id }) { song ->
-                            SongItemRow(
-                                song = song,
-                                isPlaying = isPlaying,
-                                isCurrentSong = currentSong?.id == song.id,
-                                onSongClick = { onSongClick(song, songs) },
-                                onFavoriteToggle = { onFavoriteToggle(song) },
-                                playlists = playlists,
-                                onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, song.id) },
-                                onAddToQueue = { onAddToQueue(song) },
-                                onDeleteSong = onDeleteSong?.let { { it(song) } }
-                            )
+                    if (songs.isEmpty()) {
+                        if (isScanning) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                    Text("Finding your music...", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text("Scanning storage for songs", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Default.MusicOff, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("No Songs Found", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text("Add audio files to your storage to view them here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(songs, key = { it.id }) { song ->
+                                SongItemRow(
+                                    song = song,
+                                    isPlaying = isPlaying,
+                                    isCurrentSong = currentSong?.id == song.id,
+                                    onSongClick = { onSongClick(song, songs) },
+                                    onFavoriteToggle = { onFavoriteToggle(song) },
+                                    playlists = playlists,
+                                    onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, song.id) },
+                                    onAddToQueue = { onAddToQueue(song) },
+                                    onDeleteSong = onDeleteSong?.let { { it(song) } },
+                                    showFavoriteIcon = false
+                                )
+                            }
                         }
                     }
                 }
                 1 -> {
                     // ALBUMS TAB
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        items(albums, key = { it.name }) { album ->
-                            AlbumCard(
-                                album = album,
-                                onAlbumClick = { selectedAlbum = album }
-                            )
+                    if (albums.isEmpty()) {
+                        if (isScanning) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                    Text("Finding your albums...", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Icon(Icons.Default.Album, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("No Albums Found", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            contentPadding = PaddingValues(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(albums, key = { it.name }) { album ->
+                                AlbumCard(
+                                    album = album,
+                                    onAlbumClick = { selectedAlbum = album }
+                                )
+                            }
                         }
                     }
                 }

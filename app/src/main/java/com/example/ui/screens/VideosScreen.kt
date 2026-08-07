@@ -257,12 +257,37 @@ fun VideosScreen(
             } else {
                 when (selectedTab) {
                     0 -> { // All Videos
-                        if (videos.isEmpty() && !isScanning) {
-                            EmptyStateView(
-                                icon = Icons.Default.Movie,
-                                title = "No Videos Found",
-                                subtitle = "No local videos detected on your device. Tap Refresh to scan."
-                            )
+                        if (videos.isEmpty()) {
+                            if (isScanning) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    ) {
+                                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            text = "Finding your videos...",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Scanning device storage for video files",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                EmptyStateView(
+                                    icon = Icons.Default.Movie,
+                                    title = "No Videos Found",
+                                    subtitle = "No local videos detected on your device. Tap Refresh to scan."
+                                )
+                            }
                         } else {
                             VideoListOrGrid(
                                 videos = videos,

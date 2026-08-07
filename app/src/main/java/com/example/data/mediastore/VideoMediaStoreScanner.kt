@@ -99,6 +99,64 @@ class VideoMediaStoreScanner(private val context: Context) {
                         File(filePath).parent ?: "Root"
                     } else "Videos"
 
+                    val thumbFile = File(context.cacheDir, "video_thumbs/video_$id.jpg")
+                    if (thumbFile.parentFile?.exists() != true) thumbFile.parentFile?.mkdirs()
+
+                    var thumbUriStr: String? = null
+                    if (thumbFile.exists() && thumbFile.length() > 0L) {
+                        thumbUriStr = Uri.fromFile(thumbFile).toString()
+                    } else {
+                        var bmp: android.graphics.Bitmap? = null
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                bmp = context.contentResolver.loadThumbnail(contentUri, android.util.Size(480, 360), null)
+                            } else {
+                                bmp = MediaStore.Video.Thumbnails.getThumbnail(
+                                    context.contentResolver,
+                                    id,
+                                    MediaStore.Video.Thumbnails.MINI_KIND,
+                                    null
+                                )
+                            }
+                        } catch (e: Exception) {
+                            // MediaStore thumbnail fail, fallback to retriever
+                        }
+
+                        if (bmp == null) {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(context, contentUri)
+                                bmp = retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                    ?: retriever.frameAtTime
+                            } catch (e: Exception) {
+                                if (filePath.isNotEmpty()) {
+                                    try {
+                                        retriever.setDataSource(filePath)
+                                        bmp = retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                            ?: retriever.frameAtTime
+                                    } catch (ex: Exception) {
+                                        // Ignore
+                                    }
+                                }
+                            } finally {
+                                try { retriever.release() } catch (e: Exception) {}
+                            }
+                        }
+
+                        if (bmp != null) {
+                            try {
+                                thumbFile.outputStream().use { out ->
+                                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                                }
+                                thumbUriStr = Uri.fromFile(thumbFile).toString()
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            } finally {
+                                bmp.recycle()
+                            }
+                        }
+                    }
+
                     videos.add(
                         Video(
                             id = id,
@@ -113,7 +171,7 @@ class VideoMediaStoreScanner(private val context: Context) {
                             dateModified = dateModified,
                             folderName = folderName,
                             folderPath = folderPath,
-                            thumbnailUri = contentUri.toString()
+                            thumbnailUri = thumbUriStr
                         )
                     )
                 }

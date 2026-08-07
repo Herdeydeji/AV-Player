@@ -29,7 +29,8 @@ fun QueueBottomSheet(
     onDismiss: () -> Unit,
     onSongClick: (Song) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
-    onClearQueue: () -> Unit
+    onClearQueue: () -> Unit,
+    onFavoriteToggle: (Song) -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -97,7 +98,7 @@ fun QueueBottomSheet(
                                     isPlaying = isPlaying,
                                     isCurrentSong = currentSong?.id == song.id,
                                     onSongClick = { onSongClick(song) },
-                                    onFavoriteToggle = {},
+                                    onFavoriteToggle = { onFavoriteToggle(song) },
                                     onAddToPlaylist = {},
                                     onAddToQueue = {}
                                 )

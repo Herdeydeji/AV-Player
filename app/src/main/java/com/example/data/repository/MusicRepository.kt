@@ -1,7 +1,11 @@
 package com.example.data.repository
 
+import android.app.PendingIntent
+import android.app.RecoverableSecurityException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import com.example.data.local.MusicDao
 import com.example.data.local.entities.FavoriteEntity
 import com.example.data.local.entities.PlaybackHistoryEntity
@@ -24,7 +28,7 @@ class MusicRepository(
     val preferences: UserPreferencesRepository
 ) {
     private val _rawSongs = MutableStateFlow<List<Song>>(emptyList())
-    private val _isScanning = MutableStateFlow(false)
+    private val _isScanning = MutableStateFlow(true)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     val favoriteIds: Flow<List<Long>> = dao.getAllFavoriteIds()
@@ -165,12 +169,37 @@ class MusicRepository(
         dao.removeSongFromPlaylist(playlistId, songId)
     }
 
-    suspend fun deleteSong(song: Song) = withContext(Dispatchers.IO) {
-        try {
-            context.contentResolver.delete(song.contentUri, null, null)
-        } catch (e: Exception) {
-            e.printStackTrace()
+    suspend fun deleteSong(song: Song): PendingIntent? = withContext(Dispatchers.IO) {
+        val uri = song.contentUri
+        var pendingIntent: PendingIntent? = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                context.contentResolver.delete(uri, null, null)
+            } catch (securityException: SecurityException) {
+                val recoverableSecurityException = securityException as? RecoverableSecurityException
+                if (recoverableSecurityException != null) {
+                    pendingIntent = recoverableSecurityException.userAction.actionIntent
+                } else {
+                    securityException.printStackTrace()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else {
+            try {
+                context.contentResolver.delete(uri, null, null)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
+
         try {
             val fullPath = if (song.folderPath.isNotEmpty() && song.fileName.isNotEmpty()) {
                 "${song.folderPath}/${song.fileName}"
@@ -187,6 +216,16 @@ class MusicRepository(
             e.printStackTrace()
         }
 
+        if (pendingIntent == null) {
+            dao.removeFavorite(song.id)
+            dao.removeSongFromAllPlaylists(song.id)
+            _rawSongs.value = _rawSongs.value.filterNot { it.id == song.id }
+        }
+
+        return@withContext pendingIntent
+    }
+
+    suspend fun confirmDeleteSong(song: Song) = withContext(Dispatchers.IO) {
         dao.removeFavorite(song.id)
         dao.removeSongFromAllPlaylists(song.id)
         _rawSongs.value = _rawSongs.value.filterNot { it.id == song.id }

@@ -5,6 +5,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -31,17 +34,54 @@ import androidx.compose.material.icons.filled.Movie
 import com.example.data.model.Video
 import com.example.ui.screens.*
 import com.example.ui.viewmodel.VideoViewModel
-import com.example.ui.theme.AVPlayerTheme
+import com.example.ui.theme.AudityTheme
 import com.example.ui.viewmodel.MusicViewModel
 
 class MainActivity : ComponentActivity() {
+    private lateinit var musicViewModel: MusicViewModel
+    private lateinit var videoViewModel: VideoViewModel
+
+    private val songDeleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            musicViewModel.confirmDeleteSong()
+        } else {
+            musicViewModel.clearPendingSongToDelete()
+        }
+    }
+
+    private val videoDeleteLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            videoViewModel.confirmDeleteVideo()
+        } else {
+            videoViewModel.clearPendingVideoToDelete()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        musicViewModel = androidx.lifecycle.ViewModelProvider(this)[MusicViewModel::class.java]
+        videoViewModel = androidx.lifecycle.ViewModelProvider(this)[VideoViewModel::class.java]
         enableEdgeToEdge()
         setContent {
-            val musicViewModel: MusicViewModel = viewModel()
-            val videoViewModel: VideoViewModel = viewModel()
             val themeMode by musicViewModel.themeMode.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                musicViewModel.deleteSongIntent.collectLatest { pendingIntent ->
+                    val intentSenderRequest = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                    songDeleteLauncher.launch(intentSenderRequest)
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                videoViewModel.deleteVideoIntent.collectLatest { pendingIntent ->
+                    val intentSenderRequest = IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                    videoDeleteLauncher.launch(intentSenderRequest)
+                }
+            }
 
             val isDarkTheme = when (themeMode) {
                 ThemeMode.DARK -> true
@@ -49,18 +89,26 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
 
-            AVPlayerTheme(darkTheme = isDarkTheme) {
+            var isSplashFinished by remember { mutableStateOf(false) }
+
+            AudityTheme(darkTheme = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    PermissionHandler(
-                        onPermissionGranted = { granted ->
-                            musicViewModel.setPermissionGranted(granted)
-                            videoViewModel.setPermissionGranted(granted)
+                    if (!isSplashFinished) {
+                        SplashScreen(
+                            onSplashFinished = { isSplashFinished = true }
+                        )
+                    } else {
+                        PermissionHandler(
+                            onPermissionGranted = { granted ->
+                                musicViewModel.setPermissionGranted(granted)
+                                videoViewModel.setPermissionGranted(granted)
+                            }
+                        ) {
+                            AudityMainApp(viewModel = musicViewModel, videoViewModel = videoViewModel)
                         }
-                    ) {
-                        AVPlayerMainApp(viewModel = musicViewModel, videoViewModel = videoViewModel)
                     }
                 }
             }
@@ -69,7 +117,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
+fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     val context = LocalContext.current
 
     val songs by viewModel.songs.collectAsStateWithLifecycle()
@@ -79,6 +127,11 @@ fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
+
+    val rawVideos by videoViewModel.rawVideos.collectAsStateWithLifecycle()
+    val recentlyPlayedVideos by videoViewModel.recentlyPlayedVideos.collectAsStateWithLifecycle()
+    val continueWatchingVideos by videoViewModel.continueWatching.collectAsStateWithLifecycle()
+    val isVideoScanning by videoViewModel.isScanning.collectAsStateWithLifecycle()
 
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
@@ -93,6 +146,18 @@ fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val playerError by viewModel.playerError.collectAsStateWithLifecycle()
+
+    // Audio Enhancement States
+    val audioEnhancementEnabled by viewModel.audioEnhancementEnabled.collectAsStateWithLifecycle()
+    val enhancementStrength by viewModel.enhancementStrength.collectAsStateWithLifecycle()
+    val equalizerPreset by viewModel.equalizerPreset.collectAsStateWithLifecycle()
+    val bassBoostEnabled by viewModel.bassBoostEnabled.collectAsStateWithLifecycle()
+    val vocalClarityEnabled by viewModel.vocalClarityEnabled.collectAsStateWithLifecycle()
+    val loudnessEnabled by viewModel.loudnessEnabled.collectAsStateWithLifecycle()
+    val stereoBalance by viewModel.stereoBalance.collectAsStateWithLifecycle()
+    val monoEnabled by viewModel.monoEnabled.collectAsStateWithLifecycle()
+    val preampGain by viewModel.preampGain.collectAsStateWithLifecycle()
+    val eqBands by viewModel.eqBands.collectAsStateWithLifecycle()
 
     var currentScreen by remember { mutableStateOf("home") }
     var libraryTab by remember { mutableIntStateOf(0) }
@@ -178,27 +243,52 @@ fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                     "home" -> HomeScreen(
                         recentlyPlayed = recentlyPlayed,
                         recentlyAdded = songs,
+                        videos = rawVideos,
+                        recentlyPlayedVideos = recentlyPlayedVideos,
+                        continueWatching = continueWatchingVideos,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
                         isScanning = isScanning,
+                        isVideoScanning = isVideoScanning,
                         playlists = playlists,
                         onSongClick = { song, list -> viewModel.playSong(song, list) },
+                        onVideoClick = { video, list ->
+                            if (isPlaying) {
+                                viewModel.togglePlayPause()
+                            }
+                            activeVideoPlayback = Pair(video, list)
+                        },
                         onFavoriteToggle = { song -> viewModel.toggleFavorite(song) },
                         onAddToPlaylist = { pId, sId -> viewModel.addSongToPlaylist(pId, sId) },
                         onAddToQueue = { song -> viewModel.addToQueue(song) },
                         onDeleteSong = { song -> viewModel.deleteSong(song) },
                         onNavigateToCategory = { category ->
-                            libraryTab = when (category) {
-                                "songs" -> 0
-                                "albums" -> 1
-                                "artists" -> 2
-                                "folders" -> 3
-                                else -> 0
+                            when (category) {
+                                "videos" -> currentScreen = "videos"
+                                "favorites" -> currentScreen = "playlists"
+                                "recent" -> {
+                                    libraryTab = 0
+                                    currentScreen = "library"
+                                }
+                                "search" -> currentScreen = "search"
+                                else -> {
+                                    libraryTab = when (category) {
+                                        "songs" -> 0
+                                        "albums" -> 1
+                                        "artists" -> 2
+                                        "folders" -> 3
+                                        else -> 0
+                                    }
+                                    currentScreen = "library"
+                                }
                             }
-                            currentScreen = "library"
                         },
                         onNavigateToSettings = { currentScreen = "settings" },
-                        onScanMusic = { viewModel.rescanMusic() }
+                        onNavigateToSearch = { currentScreen = "search" },
+                        onScanMusic = {
+                            viewModel.rescanMusic()
+                            videoViewModel.scanVideos()
+                        }
                     )
 
                     "library" -> LibraryScreen(
@@ -211,6 +301,7 @@ fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         sortOrder = sortOrder,
                         playlists = playlists,
                         initialTab = libraryTab,
+                        isScanning = isScanning,
                         onSongClick = { song, list -> viewModel.playSong(song, list) },
                         onPlayAll = { list -> viewModel.playAll(list) },
                         onShuffleAll = { list -> viewModel.shuffleAll(list) },
@@ -268,7 +359,28 @@ fun AVPlayerMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
                         onSortOrderChange = { order -> viewModel.setSortOrder(order) },
                         onRescanMusic = { viewModel.rescanMusic() },
-                        onNavigateBack = { currentScreen = "home" }
+                        onNavigateBack = { currentScreen = "home" },
+                        audioEnhancementEnabled = audioEnhancementEnabled,
+                        enhancementStrength = enhancementStrength,
+                        equalizerPreset = equalizerPreset,
+                        bassBoostEnabled = bassBoostEnabled,
+                        vocalClarityEnabled = vocalClarityEnabled,
+                        loudnessEnabled = loudnessEnabled,
+                        stereoBalance = stereoBalance,
+                        monoEnabled = monoEnabled,
+                        preampGain = preampGain,
+                        eqBands = eqBands,
+                        onAudioEnhancementEnabledChange = { viewModel.setAudioEnhancementEnabled(it) },
+                        onEnhancementStrengthChange = { viewModel.setEnhancementStrength(it) },
+                        onEqualizerPresetChange = { viewModel.setEqualizerPreset(it) },
+                        onBassBoostEnabledChange = { viewModel.setBassBoostEnabled(it) },
+                        onVocalClarityEnabledChange = { viewModel.setVocalClarityEnabled(it) },
+                        onLoudnessEnabledChange = { viewModel.setLoudnessEnabled(it) },
+                        onStereoBalanceChange = { viewModel.setStereoBalance(it) },
+                        onMonoEnabledChange = { viewModel.setMonoEnabled(it) },
+                        onPreampGainChange = { viewModel.setPreampGain(it) },
+                        onEqBandsChange = { viewModel.setEqBands(it) },
+                        onResetAudioSettings = { viewModel.resetAudioSettings() }
                     )
                 }
             }

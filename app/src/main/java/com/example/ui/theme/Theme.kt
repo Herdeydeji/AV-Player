@@ -57,7 +57,7 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun AVPlayerTheme(
+fun AudityTheme(
     darkTheme: Boolean = true, // Default to dark theme for audiophile aesthetic
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit

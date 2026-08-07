@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.app.PendingIntent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.MusicDatabase
@@ -83,11 +84,25 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     // Player States
-    val currentSong: StateFlow<Song?> = playbackConnection.currentSong
+    val currentSong: StateFlow<Song?> = combine(playbackConnection.currentSong, musicRepository.favoriteIds) { activeSong, favIds ->
+        val favSet = favIds.toSet()
+        activeSong?.copy(isFavorite = favSet.contains(activeSong.id))
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
     val isPlaying: StateFlow<Boolean> = playbackConnection.isPlaying
     val playbackPosition: StateFlow<Long> = playbackConnection.playbackPosition
     val duration: StateFlow<Long> = playbackConnection.duration
-    val queue: StateFlow<List<Song>> = playbackConnection.queue
+    val queue: StateFlow<List<Song>> = combine(playbackConnection.queue, musicRepository.favoriteIds) { activeQueue, favIds ->
+        val favSet = favIds.toSet()
+        activeQueue.map { song -> song.copy(isFavorite = favSet.contains(song.id)) }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
     val repeatMode: StateFlow<RepeatMode> = playbackConnection.repeatMode
     val shuffleModeEnabled: StateFlow<Boolean> = playbackConnection.shuffleModeEnabled
     val playerError: StateFlow<String?> = playbackConnection.playerError
@@ -268,11 +283,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    val pendingSongToDelete = MutableStateFlow<Song?>(null)
+    private val _deleteSongIntent = MutableSharedFlow<PendingIntent>()
+    val deleteSongIntent = _deleteSongIntent.asSharedFlow()
+
     fun deleteSong(song: Song) {
         viewModelScope.launch {
             playbackConnection.removeSongFromPlayer(song.id)
-            musicRepository.deleteSong(song)
+            val intent = musicRepository.deleteSong(song)
+            if (intent != null) {
+                pendingSongToDelete.value = song
+                _deleteSongIntent.emit(intent)
+            }
         }
+    }
+
+    fun confirmDeleteSong() {
+        val song = pendingSongToDelete.value ?: return
+        viewModelScope.launch {
+            musicRepository.confirmDeleteSong(song)
+            pendingSongToDelete.value = null
+        }
+    }
+
+    fun clearPendingSongToDelete() {
+        pendingSongToDelete.value = null
     }
 
     fun setSortOrder(order: SortOrder) {
@@ -289,6 +324,133 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearPlayerError() {
         playbackConnection.clearError()
+    }
+
+    // Audio Enhancement Flows & Setters
+    val audioEnhancementEnabled: StateFlow<Boolean> = preferencesRepository.audioEnhancementEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val enhancementStrength: StateFlow<String> = preferencesRepository.enhancementStrength.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "MEDIUM"
+    )
+
+    val equalizerPreset: StateFlow<String> = preferencesRepository.equalizerPreset.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "AV_ENHANCED"
+    )
+
+    val bassBoostEnabled: StateFlow<Boolean> = preferencesRepository.bassBoostEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val vocalClarityEnabled: StateFlow<Boolean> = preferencesRepository.vocalClarityEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val loudnessEnabled: StateFlow<Boolean> = preferencesRepository.loudnessEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    val stereoBalance: StateFlow<Float> = preferencesRepository.stereoBalance.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0f
+    )
+
+    val monoEnabled: StateFlow<Boolean> = preferencesRepository.monoEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val preampGain: StateFlow<Float> = preferencesRepository.preampGain.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0f
+    )
+
+    val eqBands: StateFlow<List<Float>> = preferencesRepository.eqBands.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+    )
+
+    fun setAudioEnhancementEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAudioEnhancementEnabled(enabled)
+        }
+    }
+
+    fun setEnhancementStrength(strength: String) {
+        viewModelScope.launch {
+            preferencesRepository.setEnhancementStrength(strength)
+        }
+    }
+
+    fun setEqualizerPreset(preset: String) {
+        viewModelScope.launch {
+            preferencesRepository.setEqualizerPreset(preset)
+        }
+    }
+
+    fun setBassBoostEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setBassBoostEnabled(enabled)
+        }
+    }
+
+    fun setVocalClarityEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setVocalClarityEnabled(enabled)
+        }
+    }
+
+    fun setLoudnessEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setLoudnessEnabled(enabled)
+        }
+    }
+
+    fun setStereoBalance(balance: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setStereoBalance(balance)
+        }
+    }
+
+    fun setMonoEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setMonoEnabled(enabled)
+        }
+    }
+
+    fun setPreampGain(gain: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setPreampGain(gain)
+        }
+    }
+
+    fun setEqBands(bands: List<Float>) {
+        viewModelScope.launch {
+            preferencesRepository.setEqBands(bands)
+        }
+    }
+
+    fun resetAudioSettings() {
+        viewModelScope.launch {
+            preferencesRepository.resetAudioSettings()
+        }
     }
 
     override fun onCleared() {

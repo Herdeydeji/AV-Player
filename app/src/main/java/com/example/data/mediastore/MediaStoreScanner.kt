@@ -90,13 +90,36 @@ class MediaStoreScanner(private val context: Context) {
                         id
                     )
 
-                    val artworkUri: Uri? = try {
-                        ContentUris.withAppendedId(
+                    var artworkUri: Uri? = null
+                    try {
+                        val albumArtUri = ContentUris.withAppendedId(
                             Uri.parse("content://media/external/audio/albumart"),
                             albumId
                         )
+                        context.contentResolver.openAssetFileDescriptor(albumArtUri, "r")?.use {
+                            artworkUri = albumArtUri
+                        }
                     } catch (e: Exception) {
-                        null
+                        // Not readable
+                    }
+
+                    if (artworkUri == null && filePath.isNotEmpty()) {
+                        try {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            retriever.setDataSource(filePath)
+                            val art = retriever.embeddedPicture
+                            retriever.release()
+                            if (art != null) {
+                                val artFile = File(context.cacheDir, "artworks/song_$id.jpg")
+                                if (!artFile.parentFile.exists()) artFile.parentFile.mkdirs()
+                                if (!artFile.exists() || artFile.length() == 0L) {
+                                    artFile.writeBytes(art)
+                                }
+                                artworkUri = Uri.fromFile(artFile)
+                            }
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
                     }
 
                     val folderPath = if (filePath.isNotEmpty()) {

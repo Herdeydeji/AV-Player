@@ -1,29 +1,42 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.data.model.Playlist
 import com.example.data.model.Song
-import com.example.ui.components.SongItemRow
+import com.example.data.model.Video
+import com.example.data.model.VideoProgress
+import com.example.ui.components.VideoProgressCard
+import com.example.ui.components.VideoThumbnailContainer
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,17 +44,23 @@ import java.util.Calendar
 fun HomeScreen(
     recentlyPlayed: List<Song>,
     recentlyAdded: List<Song>,
+    videos: List<Video> = emptyList(),
+    recentlyPlayedVideos: List<Video> = emptyList(),
+    continueWatching: List<VideoProgress> = emptyList(),
     currentSong: Song?,
     isPlaying: Boolean,
     isScanning: Boolean,
-    playlists: List<Playlist>,
+    isVideoScanning: Boolean = false,
+    playlists: List<Playlist> = emptyList(),
     onSongClick: (Song, List<Song>) -> Unit,
+    onVideoClick: (Video, List<Video>) -> Unit = { _, _ -> },
     onFavoriteToggle: (Song) -> Unit,
     onAddToPlaylist: (Long, Long) -> Unit,
     onAddToQueue: (Song) -> Unit,
     onDeleteSong: ((Song) -> Unit)? = null,
     onNavigateToCategory: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToSearch: () -> Unit = {},
     onScanMusic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -54,107 +73,176 @@ fun HomeScreen(
         }
     }
 
+    val isLibraryEmpty = recentlyAdded.isEmpty() && videos.isEmpty()
+    val isAnyScanning = isScanning || isVideoScanning
+
     Scaffold(
         modifier = modifier.testTag("home_screen"),
         topBar = {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.GraphicEq,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(
-                        text = "AV Player",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Row {
-                    IconButton(
-                        onClick = onScanMusic,
-                        modifier = Modifier.testTag("rescan_header_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Scan music",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Text(
+                            text = "Audity",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 0.5.sp
                         )
                     }
-                    IconButton(
-                        onClick = onNavigateToSettings,
-                        modifier = Modifier.testTag("settings_button")
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        IconButton(
+                            onClick = onScanMusic,
+                            modifier = Modifier.testTag("rescan_header_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Scan media",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(
+                            onClick = onNavigateToSettings,
+                            modifier = Modifier.testTag("settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
         }
     ) { innerPadding ->
-        if (recentlyAdded.isEmpty() && !isScanning) {
-            // Empty State Screen
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+        if (isLibraryEmpty) {
+            if (isAnyScanning) {
+                // Scanning State Screen
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    Card(
                         modifier = Modifier
-                            .size(80.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = "Scanning your library...",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Discovering music, videos, album art, and video thumbnails on your device.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
-
-                    Text(
-                        text = "No Music Found",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Text(
-                        text = "Add MP3, M4A, WAV, or FLAC audio files to your device storage and tap scan.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Button(
-                        onClick = onScanMusic,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier.testTag("empty_scan_button")
+                }
+            } else {
+                // Empty Library Screen
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan Music")
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LibraryMusic,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(36.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+
+                            Text(
+                                text = "No Media Found",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Text(
+                                text = "Add MP3, M4A, FLAC audio or MP4, MKV videos to your device storage and tap scan.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+
+                            Button(
+                                onClick = onScanMusic,
+                                shape = RoundedCornerShape(24.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("empty_scan_button")
+                            ) {
+                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Scan Media Library", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }
@@ -167,16 +255,110 @@ fun HomeScreen(
             ) {
                 // Header Greeting
                 item {
-                    Text(
-                        text = greeting,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = greeting,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "What do you want to listen to?",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
 
-                // Quick Library Category Cards
+                // Discovery Carousel Banner
+                item {
+                    val pagerState = rememberPagerState(pageCount = { 3 })
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                    ) {
+                        HorizontalPager(
+                            state = pagerState,
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            pageSpacing = 12.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                        ) { page ->
+                            when (page) {
+                                0 -> DiscoveryBannerCard(
+                                    title = "Afrobeats & Local Hits",
+                                    subtitle = "Explore your favorite local tracks with rich audio depth.",
+                                    actionLabel = "Listen Now",
+                                    icon = Icons.Default.Headphones,
+                                    gradientColors = listOf(
+                                        Color(0xFF5B108C),
+                                        Color(0xFF8E24AA),
+                                        Color(0xFF1E0A2A)
+                                    ),
+                                    onClick = { onNavigateToCategory("songs") }
+                                )
+                                1 -> DiscoveryBannerCard(
+                                    title = "High-Def Video Player",
+                                    subtitle = "Watch your offline videos in crisp 4K & HD quality.",
+                                    actionLabel = "Watch Videos",
+                                    icon = Icons.Default.Movie,
+                                    gradientColors = listOf(
+                                        Color(0xFF00695C),
+                                        Color(0xFF00897B),
+                                        Color(0xFF00251A)
+                                    ),
+                                    onClick = { onNavigateToCategory("videos") }
+                                )
+                                else -> DiscoveryBannerCard(
+                                    title = "Pure Sound Audio Engine",
+                                    subtitle = "Customize Equalizer, Bass Boost & Vocal Clarity.",
+                                    actionLabel = "Tune Audio",
+                                    icon = Icons.Default.Equalizer,
+                                    gradientColors = listOf(
+                                        Color(0xFFB76E00),
+                                        Color(0xFFE65100),
+                                        Color(0xFF3E1200)
+                                    ),
+                                    onClick = onNavigateToSettings
+                                )
+                            }
+                        }
+
+                        // Pager dots indicator
+                        Row(
+                            Modifier
+                                .wrapContentHeight()
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            repeat(pagerState.pageCount) { iteration ->
+                                val color = if (pagerState.currentPage == iteration) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .padding(3.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .size(if (pagerState.currentPage == iteration) 10.dp else 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Quick Access Shortcuts
                 item {
                     Row(
                         modifier = Modifier
@@ -184,91 +366,132 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        CategoryShortcutCard(
-                            title = "Songs",
+                        QuickAccessCard(
+                            title = "Music",
                             icon = Icons.Default.MusicNote,
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             onClick = { onNavigateToCategory("songs") },
                             modifier = Modifier.weight(1f)
                         )
-                        CategoryShortcutCard(
-                            title = "Albums",
-                            icon = Icons.Default.Album,
+                        QuickAccessCard(
+                            title = "Videos",
+                            icon = Icons.Default.Movie,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = { onNavigateToCategory("albums") },
+                            onClick = { onNavigateToCategory("videos") },
                             modifier = Modifier.weight(1f)
                         )
-                        CategoryShortcutCard(
-                            title = "Artists",
-                            icon = Icons.Default.Person,
+                        QuickAccessCard(
+                            title = "Favorites",
+                            icon = Icons.Default.Favorite,
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            onClick = { onNavigateToCategory("artists") },
+                            onClick = { onNavigateToCategory("favorites") },
                             modifier = Modifier.weight(1f)
                         )
-                        CategoryShortcutCard(
-                            title = "Folders",
-                            icon = Icons.Default.Folder,
+                        QuickAccessCard(
+                            title = "Recent",
+                            icon = Icons.Default.History,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = { onNavigateToCategory("folders") },
+                            onClick = { onNavigateToCategory("recent") },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // Recently Played Section
-                if (recentlyPlayed.isNotEmpty()) {
+                // Continue Watching Section
+                if (continueWatching.isNotEmpty()) {
                     item {
-                        Text(
-                            text = "Recently Played",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                        SectionHeader(
+                            title = "Continue Watching",
+                            onSeeAllClick = { onNavigateToCategory("videos") }
                         )
 
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(recentlyPlayed, key = { "recent_${it.id}" }) { song ->
-                                RecentlyPlayedCard(
-                                    song = song,
-                                    onClick = { onSongClick(song, recentlyPlayed) }
+                            items(continueWatching, key = { "cw_${it.video.id}" }) { prog ->
+                                VideoProgressCard(
+                                    progress = prog,
+                                    onVideoClick = { onVideoClick(prog.video, continueWatching.map { it.video }) }
                                 )
                             }
                         }
                     }
                 }
 
-                // Recently Added Section
-                item {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Recently Added",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                    )
+                // Recently Played Section
+                if (recentlyPlayed.isNotEmpty() || recentlyPlayedVideos.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Recently Played",
+                            onSeeAllClick = { onNavigateToCategory("recent") }
+                        )
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(recentlyPlayed, key = { "recent_s_${it.id}" }) { song ->
+                                HomeSongCard(
+                                    song = song,
+                                    onClick = { onSongClick(song, recentlyPlayed) }
+                                )
+                            }
+                            items(recentlyPlayedVideos, key = { "recent_v_${it.id}" }) { video ->
+                                HomeVideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video, recentlyPlayedVideos) }
+                                )
+                            }
+                        }
+                    }
                 }
 
-                items(recentlyAdded.take(15), key = { "added_${it.id}" }) { song ->
-                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) {
-                        SongItemRow(
-                            song = song,
-                            isPlaying = isPlaying,
-                            isCurrentSong = currentSong?.id == song.id,
-                            onSongClick = { onSongClick(song, recentlyAdded) },
-                            onFavoriteToggle = { onFavoriteToggle(song) },
-                            playlists = playlists,
-                            onAddToPlaylist = { playlistId -> onAddToPlaylist(playlistId, song.id) },
-                            onAddToQueue = { onAddToQueue(song) },
-                            onDeleteSong = onDeleteSong?.let { { it(song) } }
+                // Your Videos Section
+                if (videos.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Your Videos",
+                            onSeeAllClick = { onNavigateToCategory("videos") }
                         )
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(videos.take(10), key = { "home_vid_${it.id}" }) { video ->
+                                HomeVideoCard(
+                                    video = video,
+                                    onClick = { onVideoClick(video, videos) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Your Music Collection Section
+                if (recentlyAdded.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            title = "Made for You",
+                            onSeeAllClick = { onNavigateToCategory("songs") }
+                        )
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(recentlyAdded.take(12), key = { "home_song_${it.id}" }) { song ->
+                                HomeSongCard(
+                                    song = song,
+                                    onClick = { onSongClick(song, recentlyAdded) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -277,11 +500,134 @@ fun HomeScreen(
 }
 
 @Composable
-fun CategoryShortcutCard(
+fun SectionHeader(
+    title: String,
+    onSeeAllClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        TextButton(
+            onClick = onSeeAllClick,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = "See all →",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+fun DiscoveryBannerCard(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    gradientColors: List<Color>,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { onClick() },
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(colors = gradientColors))
+                .padding(18.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.75f),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    color = Color.White.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .align(Alignment.CenterEnd)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickAccessCard(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
+    containerColor: Color,
+    contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -305,7 +651,7 @@ fun CategoryShortcutCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = contentColor
             )
@@ -314,7 +660,7 @@ fun CategoryShortcutCard(
 }
 
 @Composable
-fun RecentlyPlayedCard(
+fun HomeSongCard(
     song: Song,
     onClick: () -> Unit
 ) {
@@ -323,7 +669,7 @@ fun RecentlyPlayedCard(
             .width(140.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Box(
@@ -331,13 +677,13 @@ fun RecentlyPlayedCard(
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
                 if (song.artworkUri != null) {
                     AsyncImage(
                         model = song.artworkUri,
-                        contentDescription = null,
+                        contentDescription = song.title,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
                     )
@@ -345,11 +691,29 @@ fun RecentlyPlayedCard(
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .align(Alignment.BottomEnd)
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Play",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = song.title,
                 style = MaterialTheme.typography.titleSmall,
@@ -365,5 +729,93 @@ fun RecentlyPlayedCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+@Composable
+fun HomeVideoCard(
+    video: Video,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .width(180.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(105.dp)
+            ) {
+                VideoThumbnailContainer(
+                    thumbnailUri = video.thumbnailUri,
+                    contentUri = video.contentUri,
+                    title = video.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(bottomEnd = 8.dp),
+                    modifier = Modifier.align(Alignment.TopStart)
+                ) {
+                    Text(
+                        text = video.displayQuality,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+
+                Surface(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    shape = RoundedCornerShape(topStart = 8.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                ) {
+                    Text(
+                        text = formatHomeDuration(video.durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = video.folderName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun formatHomeDuration(durationMs: Long): String {
+    if (durationMs <= 0) return "00:00"
+    val totalSeconds = durationMs / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    val hours = minutes / 60
+    return if (hours > 0) {
+        String.format("%d:%02d:%02d", hours, minutes % 60, seconds)
+    } else {
+        String.format("%02d:%02d", minutes, seconds)
     }
 }

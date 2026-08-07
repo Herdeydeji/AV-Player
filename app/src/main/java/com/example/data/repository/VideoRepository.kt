@@ -1,7 +1,11 @@
 package com.example.data.repository
 
+import android.app.PendingIntent
+import android.app.RecoverableSecurityException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import com.example.data.local.VideoDao
 import com.example.data.local.entities.*
 import com.example.data.mediastore.VideoMediaStoreScanner
@@ -31,7 +35,7 @@ class VideoRepository(
         }
     }
 
-    private val _isScanning = MutableStateFlow(false)
+    private val _isScanning = MutableStateFlow(true)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     // Favorite video IDs
@@ -183,13 +187,37 @@ class VideoRepository(
         videoDao.removeVideoFromPlaylist(playlistId, videoId)
     }
 
-    suspend fun deleteVideo(video: Video) = withContext(Dispatchers.IO) {
-        try {
-            val uri = Uri.parse(video.uriString)
-            context.contentResolver.delete(uri, null, null)
-        } catch (e: Exception) {
-            e.printStackTrace()
+    suspend fun deleteVideo(video: Video): PendingIntent? = withContext(Dispatchers.IO) {
+        val uri = Uri.parse(video.uriString)
+        var pendingIntent: PendingIntent? = null
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                context.contentResolver.delete(uri, null, null)
+            } catch (securityException: SecurityException) {
+                val recoverableSecurityException = securityException as? RecoverableSecurityException
+                if (recoverableSecurityException != null) {
+                    pendingIntent = recoverableSecurityException.userAction.actionIntent
+                } else {
+                    securityException.printStackTrace()
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else {
+            try {
+                context.contentResolver.delete(uri, null, null)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
+
         try {
             if (video.folderPath.isNotEmpty() && video.title.isNotEmpty()) {
                 val file = File(video.folderPath, video.title)
@@ -199,6 +227,17 @@ class VideoRepository(
             e.printStackTrace()
         }
 
+        if (pendingIntent == null) {
+            videoDao.removeVideoFavorite(video.id)
+            videoDao.deleteVideoResume(video.id)
+            videoDao.removeVideoFromAllPlaylists(video.id)
+            _rawVideos.value = _rawVideos.value.filterNot { it.id == video.id }
+        }
+
+        return@withContext pendingIntent
+    }
+
+    suspend fun confirmDeleteVideo(video: Video) = withContext(Dispatchers.IO) {
         videoDao.removeVideoFavorite(video.id)
         videoDao.deleteVideoResume(video.id)
         videoDao.removeVideoFromAllPlaylists(video.id)

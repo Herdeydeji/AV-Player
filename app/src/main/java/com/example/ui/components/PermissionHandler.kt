@@ -85,7 +85,7 @@ fun PermissionHandler(
                     }
 
                     Text(
-                        text = "Give AV Player Access to Your Media",
+                        text = "Give Audity Access to Your Media",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -93,7 +93,7 @@ fun PermissionHandler(
                     )
 
                     Text(
-                        text = "We access audio and video files on your device so AV Player can discover your local music and video library. Your media is processed 100% offline and never uploaded.",
+                        text = "We access audio and video files on your device so Audity can discover your local music and video library. Your media is processed 100% offline and never uploaded.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

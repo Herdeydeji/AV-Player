@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AV Player"
+rootProject.name = "Audity"
 
 include(":app")

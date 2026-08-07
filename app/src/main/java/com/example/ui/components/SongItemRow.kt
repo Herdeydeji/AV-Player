@@ -38,6 +38,7 @@ fun SongItemRow(
     onAddToPlaylist: (Long) -> Unit = {},
     onAddToQueue: () -> Unit = {},
     onDeleteSong: (() -> Unit)? = null,
+    showFavoriteIcon: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -153,8 +154,21 @@ fun SongItemRow(
             // Duration & Menu Options
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                if (showFavoriteIcon) {
+                    IconButton(
+                        onClick = { onFavoriteToggle() },
+                        modifier = Modifier.testTag("song_favorite_button_${song.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = if (song.isFavorite) "Remove from favorites" else "Add to favorites",
+                            tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Text(
                     text = formatDuration(song.duration),
                     style = MaterialTheme.typography.labelSmall,

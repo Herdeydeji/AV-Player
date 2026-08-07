@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.app.PendingIntent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.MusicDatabase
@@ -27,14 +28,18 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
 
     private val videoDao = MusicDatabase.getDatabase(application).videoDao()
     val videoRepository = VideoRepository(application, videoDao)
+    val preferencesRepository = com.example.data.preferences.UserPreferencesRepository(application)
 
     val isScanning: StateFlow<Boolean> = videoRepository.isScanning
 
     private val _sortOrder = MutableStateFlow(VideoSortOrder.DATE_ADDED_DESC)
     val sortOrder: StateFlow<VideoSortOrder> = _sortOrder.asStateFlow()
 
-    private val _isGridView = MutableStateFlow(true)
-    val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
+    val isGridView: StateFlow<Boolean> = preferencesRepository.videoIsGridView.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -160,7 +165,9 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleGridView() {
-        _isGridView.value = !_isGridView.value
+        viewModelScope.launch {
+            preferencesRepository.setVideoIsGridView(!isGridView.value)
+        }
     }
 
     fun selectFolder(folder: VideoFolder?) {
@@ -207,10 +214,30 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    val pendingVideoToDelete = MutableStateFlow<Video?>(null)
+    private val _deleteVideoIntent = MutableSharedFlow<PendingIntent>()
+    val deleteVideoIntent = _deleteVideoIntent.asSharedFlow()
+
     fun deleteVideo(video: Video) {
         viewModelScope.launch {
-            videoRepository.deleteVideo(video)
+            val intent = videoRepository.deleteVideo(video)
+            if (intent != null) {
+                pendingVideoToDelete.value = video
+                _deleteVideoIntent.emit(intent)
+            }
         }
+    }
+
+    fun confirmDeleteVideo() {
+        val video = pendingVideoToDelete.value ?: return
+        viewModelScope.launch {
+            videoRepository.confirmDeleteVideo(video)
+            pendingVideoToDelete.value = null
+        }
+    }
+
+    fun clearPendingVideoToDelete() {
+        pendingVideoToDelete.value = null
     }
 
     fun getPlaylistVideos(playlistId: Long): Flow<List<Video>> {

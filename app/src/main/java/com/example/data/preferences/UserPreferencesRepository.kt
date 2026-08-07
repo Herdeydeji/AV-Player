@@ -20,6 +20,52 @@ class UserPreferencesRepository(private val context: Context) {
         val REPEAT_MODE = stringPreferencesKey("repeat_mode")
         val LAST_SONG_ID = longPreferencesKey("last_song_id")
         val LAST_POSITION = longPreferencesKey("last_position")
+
+        // Audio Enhancement Settings
+        val AUDIO_ENHANCEMENT_ENABLED = booleanPreferencesKey("audio_enhancement_enabled")
+        val ENHANCEMENT_STRENGTH = stringPreferencesKey("enhancement_strength")
+        val EQUALIZER_PRESET = stringPreferencesKey("equalizer_preset")
+        val BASS_BOOST_ENABLED = booleanPreferencesKey("bass_boost_enabled")
+        val VOCAL_CLARITY_ENABLED = booleanPreferencesKey("vocal_clarity_enabled")
+        val LOUDNESS_ENABLED = booleanPreferencesKey("loudness_enabled")
+        val STEREO_BALANCE = floatPreferencesKey("stereo_balance")
+        val MONO_ENABLED = booleanPreferencesKey("mono_enabled")
+        val PREAMP_GAIN = floatPreferencesKey("preamp_gain")
+
+        // EQ Bands
+        val EQ_BAND_60 = floatPreferencesKey("eq_band_60")
+        val EQ_BAND_120 = floatPreferencesKey("eq_band_120")
+        val EQ_BAND_250 = floatPreferencesKey("eq_band_250")
+        val EQ_BAND_500 = floatPreferencesKey("eq_band_500")
+        val EQ_BAND_1K = floatPreferencesKey("eq_band_1k")
+        val EQ_BAND_2K = floatPreferencesKey("eq_band_2k")
+        val EQ_BAND_4K = floatPreferencesKey("eq_band_4k")
+        val EQ_BAND_8K = floatPreferencesKey("eq_band_8k")
+        val EQ_BAND_16K = floatPreferencesKey("eq_band_16k")
+
+        // Layout Preferences
+        val VIDEO_IS_GRID_VIEW = booleanPreferencesKey("video_is_grid_view")
+        val MUSIC_IS_GRID_VIEW = booleanPreferencesKey("music_is_grid_view")
+    }
+
+    val videoIsGridView: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.VIDEO_IS_GRID_VIEW] ?: true
+    }
+
+    val musicIsGridView: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.MUSIC_IS_GRID_VIEW] ?: false
+    }
+
+    suspend fun setVideoIsGridView(isGrid: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.VIDEO_IS_GRID_VIEW] = isGrid
+        }
+    }
+
+    suspend fun setMusicIsGridView(isGrid: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.MUSIC_IS_GRID_VIEW] = isGrid
+        }
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { preferences ->
@@ -47,6 +93,149 @@ class UserPreferencesRepository(private val context: Context) {
 
     val lastPosition: Flow<Long> = context.dataStore.data.map { preferences ->
         preferences[PreferencesKeys.LAST_POSITION] ?: 0L
+    }
+
+    // Audio Preference Flows
+    val audioEnhancementEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.AUDIO_ENHANCEMENT_ENABLED] ?: true
+    }
+
+    val enhancementStrength: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.ENHANCEMENT_STRENGTH] ?: "MEDIUM"
+    }
+
+    val equalizerPreset: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.EQUALIZER_PRESET] ?: "AV_ENHANCED"
+    }
+
+    val bassBoostEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.BASS_BOOST_ENABLED] ?: true
+    }
+
+    val vocalClarityEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.VOCAL_CLARITY_ENABLED] ?: true
+    }
+
+    val loudnessEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.LOUDNESS_ENABLED] ?: true
+    }
+
+    val stereoBalance: Flow<Float> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.STEREO_BALANCE] ?: 0f
+    }
+
+    val monoEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.MONO_ENABLED] ?: false
+    }
+
+    val preampGain: Flow<Float> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.PREAMP_GAIN] ?: 0f
+    }
+
+    val eqBands: Flow<List<Float>> = context.dataStore.data.map { preferences ->
+        listOf(
+            preferences[PreferencesKeys.EQ_BAND_60] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_120] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_250] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_500] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_1K] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_2K] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_4K] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_8K] ?: 0f,
+            preferences[PreferencesKeys.EQ_BAND_16K] ?: 0f
+        )
+    }
+
+    suspend fun setAudioEnhancementEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUDIO_ENHANCEMENT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setEnhancementStrength(strength: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.ENHANCEMENT_STRENGTH] = strength
+        }
+    }
+
+    suspend fun setEqualizerPreset(preset: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.EQUALIZER_PRESET] = preset
+        }
+    }
+
+    suspend fun setBassBoostEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.BASS_BOOST_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setVocalClarityEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.VOCAL_CLARITY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setLoudnessEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.LOUDNESS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setStereoBalance(balance: Float) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.STEREO_BALANCE] = balance
+        }
+    }
+
+    suspend fun setMonoEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.MONO_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setPreampGain(gain: Float) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.PREAMP_GAIN] = gain
+        }
+    }
+
+    suspend fun setEqBands(bands: List<Float>) {
+        if (bands.size < 9) return
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.EQ_BAND_60] = bands[0]
+            preferences[PreferencesKeys.EQ_BAND_120] = bands[1]
+            preferences[PreferencesKeys.EQ_BAND_250] = bands[2]
+            preferences[PreferencesKeys.EQ_BAND_500] = bands[3]
+            preferences[PreferencesKeys.EQ_BAND_1K] = bands[4]
+            preferences[PreferencesKeys.EQ_BAND_2K] = bands[5]
+            preferences[PreferencesKeys.EQ_BAND_4K] = bands[6]
+            preferences[PreferencesKeys.EQ_BAND_8K] = bands[7]
+            preferences[PreferencesKeys.EQ_BAND_16K] = bands[8]
+        }
+    }
+
+    suspend fun resetAudioSettings() {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUDIO_ENHANCEMENT_ENABLED] = true
+            preferences[PreferencesKeys.ENHANCEMENT_STRENGTH] = "MEDIUM"
+            preferences[PreferencesKeys.EQUALIZER_PRESET] = "AV_ENHANCED"
+            preferences[PreferencesKeys.BASS_BOOST_ENABLED] = true
+            preferences[PreferencesKeys.VOCAL_CLARITY_ENABLED] = true
+            preferences[PreferencesKeys.LOUDNESS_ENABLED] = true
+            preferences[PreferencesKeys.STEREO_BALANCE] = 0f
+            preferences[PreferencesKeys.MONO_ENABLED] = false
+            preferences[PreferencesKeys.PREAMP_GAIN] = 0f
+            preferences[PreferencesKeys.EQ_BAND_60] = 0f
+            preferences[PreferencesKeys.EQ_BAND_120] = 0f
+            preferences[PreferencesKeys.EQ_BAND_250] = 0f
+            preferences[PreferencesKeys.EQ_BAND_500] = 0f
+            preferences[PreferencesKeys.EQ_BAND_1K] = 0f
+            preferences[PreferencesKeys.EQ_BAND_2K] = 0f
+            preferences[PreferencesKeys.EQ_BAND_4K] = 0f
+            preferences[PreferencesKeys.EQ_BAND_8K] = 0f
+            preferences[PreferencesKeys.EQ_BAND_16K] = 0f
+        }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
