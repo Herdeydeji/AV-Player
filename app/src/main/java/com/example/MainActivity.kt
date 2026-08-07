@@ -251,6 +251,8 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         isScanning = isScanning,
                         isVideoScanning = isVideoScanning,
                         playlists = playlists,
+                        allSongs = songs,
+                        favorites = favorites,
                         onSongClick = { song, list -> viewModel.playSong(song, list) },
                         onVideoClick = { video, list ->
                             if (isPlaying) {

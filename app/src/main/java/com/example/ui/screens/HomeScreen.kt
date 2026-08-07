@@ -39,6 +39,10 @@ import com.example.ui.components.VideoProgressCard
 import com.example.ui.components.VideoThumbnailContainer
 import java.util.Calendar
 
+import com.example.ui.components.AskAuditySheet
+import com.example.ui.components.AudityStatsSheet
+import com.example.ui.components.AudityVaultDialog
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -52,6 +56,8 @@ fun HomeScreen(
     isScanning: Boolean,
     isVideoScanning: Boolean = false,
     playlists: List<Playlist> = emptyList(),
+    allSongs: List<Song> = emptyList(),
+    favorites: List<Song> = emptyList(),
     onSongClick: (Song, List<Song>) -> Unit,
     onVideoClick: (Video, List<Video>) -> Unit = { _, _ -> },
     onFavoriteToggle: (Song) -> Unit,
@@ -64,6 +70,10 @@ fun HomeScreen(
     onScanMusic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showAskAuditySheet by remember { mutableStateOf(false) }
+    var showStatsSheet by remember { mutableStateOf(false) }
+    var showVaultDialog by remember { mutableStateOf(false) }
+
     val greeting = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         when (hour) {
@@ -253,26 +263,78 @@ fun HomeScreen(
                     .padding(innerPadding),
                 contentPadding = PaddingValues(bottom = 120.dp)
             ) {
-                // Header Greeting
+                // Header Greeting & Ask Audity Entry Point
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = greeting,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "What do you want to listen to?",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = greeting,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "What do you want to listen to?",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+
+                        // ✨ Ask Audity Card
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { showAskAuditySheet = true },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "✨ Ask Audity",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "\"What do you feel like playing?\"",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -360,44 +422,71 @@ fun HomeScreen(
 
                 // Quick Access Shortcuts
                 item {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        QuickAccessCard(
-                            title = "Music",
-                            icon = Icons.Default.MusicNote,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = { onNavigateToCategory("songs") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAccessCard(
-                            title = "Videos",
-                            icon = Icons.Default.Movie,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = { onNavigateToCategory("videos") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAccessCard(
-                            title = "Favorites",
-                            icon = Icons.Default.Favorite,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            onClick = { onNavigateToCategory("favorites") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickAccessCard(
-                            title = "Recent",
-                            icon = Icons.Default.History,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = { onNavigateToCategory("recent") },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            QuickAccessCard(
+                                title = "Music",
+                                icon = Icons.Default.MusicNote,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = { onNavigateToCategory("songs") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessCard(
+                                title = "Videos",
+                                icon = Icons.Default.Movie,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = { onNavigateToCategory("videos") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessCard(
+                                title = "Favorites",
+                                icon = Icons.Default.Favorite,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                onClick = { onNavigateToCategory("favorites") },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessCard(
+                                title = "Recent",
+                                icon = Icons.Default.History,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                onClick = { onNavigateToCategory("recent") },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            QuickAccessCard(
+                                title = "My Stats",
+                                icon = Icons.Default.BarChart,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                                onClick = { showStatsSheet = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickAccessCard(
+                                title = "Vault",
+                                icon = Icons.Default.Lock,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.secondary,
+                                onClick = { showVaultDialog = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -496,6 +585,56 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // Ask Audity Modal Sheet
+    if (showAskAuditySheet) {
+        val songLibrary = if (allSongs.isNotEmpty()) allSongs else recentlyAdded
+        val favList = if (favorites.isNotEmpty()) favorites else songLibrary.filter { it.isFavorite }
+
+        AskAuditySheet(
+            songs = songLibrary,
+            videos = videos,
+            favorites = favList,
+            recentlyPlayed = recentlyPlayed,
+            continueWatching = continueWatching,
+            currentPlayingSong = currentSong,
+            onPlaySongs = { songList, title ->
+                showAskAuditySheet = false
+                if (songList.isNotEmpty()) {
+                    onSongClick(songList.first(), songList)
+                }
+            },
+            onPlayVideo = { video ->
+                showAskAuditySheet = false
+                onVideoClick(video, listOf(video))
+            },
+            onNavigateCategory = { category ->
+                showAskAuditySheet = false
+                onNavigateToCategory(category)
+            },
+            onDismiss = { showAskAuditySheet = false }
+        )
+    }
+
+    // My Audity Stats Sheet
+    if (showStatsSheet) {
+        AudityStatsSheet(
+            songs = recentlyAdded,
+            recentlyPlayed = recentlyPlayed,
+            onDismiss = { showStatsSheet = false }
+        )
+    }
+
+    // Audity Vault Dialog
+    if (showVaultDialog) {
+        AudityVaultDialog(
+            onUnlocked = {
+                showVaultDialog = false
+                onNavigateToCategory("vault")
+            },
+            onDismiss = { showVaultDialog = false }
+        )
     }
 }
 

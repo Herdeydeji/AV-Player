@@ -896,14 +896,17 @@ fun VideoPlayerScreen(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.45f))
             ) {
-                // Top Section (Row 1: ← Title ⋮ & Row 2: ♡ Rotate Lock Settings Minimize)
+                // Top Section (Row 1: ← Title & Quick Options)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(
+                            horizontal = if (isLandscape) 20.dp else 16.dp,
+                            vertical = if (isLandscape) 4.dp else 12.dp
+                        )
                 ) {
-                    // Row 1: ← Video Title                           ⋮
+                    // Row 1: ← Video Title & Top Actions
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -911,7 +914,7 @@ fun VideoPlayerScreen(
                     ) {
                         IconButton(
                             onClick = onBackClick,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(if (isLandscape) 40.dp else 48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -922,7 +925,7 @@ fun VideoPlayerScreen(
 
                         Text(
                             text = currentVideo.title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (isLandscape) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1,
@@ -932,11 +935,86 @@ fun VideoPlayerScreen(
                                 .padding(horizontal = 8.dp)
                         )
 
+                        // In landscape mode, render the quick action icons inline in the single top bar
+                        if (isLandscape) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = "Favorite",
+                                        tint = if (isFavorite) Color.Red else Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showAspectDialog = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AspectRatio,
+                                        contentDescription = "Aspect Ratio",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showSpeedDialog = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Speed,
+                                        contentDescription = "Speed",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { toggleScreenOrientation() },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ScreenRotation,
+                                        contentDescription = "Rotate",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { isLocked = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockOpen,
+                                        contentDescription = "Lock",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { showSettingsBottomSheet = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "Settings",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         Box {
                             var expandedMenu by remember { mutableStateOf(false) }
                             IconButton(
                                 onClick = { expandedMenu = true },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(if (isLandscape) 40.dp else 48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.MoreVert,
@@ -1010,114 +1088,115 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Row 2: ♡   Queue   Fit   Speed   Rotate   Lock   Settings   Minimize
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    // Row 2: Secondary Options Row (Rendered in Portrait mode)
+                    if (!isLandscape) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Favorite toggle
-                            IconButton(
-                                onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
-                                modifier = Modifier.size(40.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Favorite",
-                                    tint = if (isFavorite) Color.Red else Color.White
-                                )
-                            }
+                                // Favorite toggle
+                                IconButton(
+                                    onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = "Favorite",
+                                        tint = if (isFavorite) Color.Red else Color.White
+                                    )
+                                }
 
-                            // Queue
-                            IconButton(
-                                onClick = { showQueueBottomSheet = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = "Queue",
-                                    tint = Color.White
-                                )
-                            }
+                                // Queue
+                                IconButton(
+                                    onClick = { showQueueBottomSheet = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.List,
+                                        contentDescription = "Queue",
+                                        tint = Color.White
+                                    )
+                                }
 
-                            // Aspect Ratio / Fit
-                            IconButton(
-                                onClick = { showAspectDialog = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AspectRatio,
-                                    contentDescription = "Aspect Ratio",
-                                    tint = Color.White
-                                )
-                            }
+                                // Aspect Ratio / Fit
+                                IconButton(
+                                    onClick = { showAspectDialog = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AspectRatio,
+                                        contentDescription = "Aspect Ratio",
+                                        tint = Color.White
+                                    )
+                                }
 
-                            // Speed
-                            IconButton(
-                                onClick = { showSpeedDialog = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Speed,
-                                    contentDescription = "Playback Speed",
-                                    tint = Color.White
-                                )
-                            }
+                                // Speed
+                                IconButton(
+                                    onClick = { showSpeedDialog = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Speed,
+                                        contentDescription = "Playback Speed",
+                                        tint = Color.White
+                                    )
+                                }
 
-                            // Rotate
-                            IconButton(
-                                onClick = { toggleScreenOrientation() },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ScreenRotation,
-                                    contentDescription = "Rotate Screen",
-                                    tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
-                                )
-                            }
+                                // Rotate
+                                IconButton(
+                                    onClick = { toggleScreenOrientation() },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ScreenRotation,
+                                        contentDescription = "Rotate Screen",
+                                        tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
+                                    )
+                                }
 
-                            // Lock
-                            IconButton(
-                                onClick = { isLocked = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LockOpen,
-                                    contentDescription = "Lock Controls",
-                                    tint = Color.White
-                                )
-                            }
+                                // Lock
+                                IconButton(
+                                    onClick = { isLocked = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockOpen,
+                                        contentDescription = "Lock Controls",
+                                        tint = Color.White
+                                    )
+                                }
 
-                            // Settings
-                            IconButton(
-                                onClick = { showSettingsBottomSheet = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Settings,
-                                    contentDescription = "Player Settings",
-                                    tint = Color.White
-                                )
-                            }
+                                // Settings
+                                IconButton(
+                                    onClick = { showSettingsBottomSheet = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "Player Settings",
+                                        tint = Color.White
+                                    )
+                                }
 
-                            // Minimize
-                            IconButton(
-                                onClick = { isMinimized = true },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Minimize Player",
-                                    tint = Color.White
-                                )
+                                // Minimize
+                                IconButton(
+                                    onClick = { isMinimized = true },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowDown,
+                                        contentDescription = "Minimize Player",
+                                        tint = Color.White
+                                    )
+                                }
                             }
                         }
                     }
@@ -1129,9 +1208,12 @@ fun VideoPlayerScreen(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(
+                            horizontal = if (isLandscape) 24.dp else 16.dp,
+                            vertical = if (isLandscape) 6.dp else 12.dp
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 10.dp)
                 ) {
 
                     // Row 3. Main Playback Controls: ↶  ▶/Ⅱ  ↷
