@@ -29,6 +29,7 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     private val videoDao = MusicDatabase.getDatabase(application).videoDao()
     val videoRepository = VideoRepository(application, videoDao)
     val preferencesRepository = com.example.data.preferences.UserPreferencesRepository(application)
+    val brightnessController = com.example.ui.video.VideoBrightnessController()
 
     val isScanning: StateFlow<Boolean> = videoRepository.isScanning
 
@@ -51,6 +52,12 @@ class VideoViewModel(application: Application) : AndroidViewModel(application) {
     val selectedPlaylist: StateFlow<VideoPlaylist?> = _selectedPlaylist.asStateFlow()
 
     val rawVideos: StateFlow<List<Video>> = videoRepository.videos.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val allVideos: StateFlow<List<Video>> = videoRepository.allVideos.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()

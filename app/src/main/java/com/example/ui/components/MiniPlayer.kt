@@ -10,16 +10,18 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.Song
 
 @Composable
@@ -35,7 +37,18 @@ fun MiniPlayer(
 ) {
     if (song == null) return
 
+    val context = LocalContext.current
     val progress = if (duration > 0) (playbackPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f
+    var isError by remember(song.id, song.artworkUri, song.contentUri) {
+        mutableStateOf(false)
+    }
+
+    val artModel = remember(song.id, song.artworkUri, song.contentUri) {
+        ImageRequest.Builder(context)
+            .data(song.artworkUri ?: song.contentUri)
+            .crossfade(true)
+            .build()
+    }
 
     Surface(
         modifier = modifier
@@ -77,14 +90,18 @@ fun MiniPlayer(
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (song.artworkUri != null) {
+                        if (!isError) {
                             AsyncImage(
-                                model = song.artworkUri,
+                                model = artModel,
                                 contentDescription = "Mini player artwork",
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                contentScale = ContentScale.Crop,
+                                onError = { isError = true },
+                                onSuccess = { isError = false }
                             )
-                        } else {
+                        }
+
+                        if (isError) {
                             Icon(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = null,

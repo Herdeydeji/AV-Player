@@ -5,15 +5,15 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import com.example.data.model.Video
+import com.example.data.local.entities.VideoEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 class VideoMediaStoreScanner(private val context: Context) {
 
-    suspend fun scanVideoFiles(): List<Video> = withContext(Dispatchers.IO) {
-        val videos = mutableListOf<Video>()
+    suspend fun scanVideoFiles(): List<VideoEntity> = withContext(Dispatchers.IO) {
+        val videoEntities = mutableListOf<VideoEntity>()
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
@@ -99,66 +99,11 @@ class VideoMediaStoreScanner(private val context: Context) {
                         File(filePath).parent ?: "Root"
                     } else "Videos"
 
-                    val thumbFile = File(context.cacheDir, "video_thumbs/video_$id.jpg")
-                    if (thumbFile.parentFile?.exists() != true) thumbFile.parentFile?.mkdirs()
+                    // Use standard content Uri for thumbnail (decoded on-demand lazily by Coil / Glide / Android thumbnail loader)
+                    val thumbUriStr = contentUri.toString()
 
-                    var thumbUriStr: String? = null
-                    if (thumbFile.exists() && thumbFile.length() > 0L) {
-                        thumbUriStr = Uri.fromFile(thumbFile).toString()
-                    } else {
-                        var bmp: android.graphics.Bitmap? = null
-                        try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                bmp = context.contentResolver.loadThumbnail(contentUri, android.util.Size(480, 360), null)
-                            } else {
-                                bmp = MediaStore.Video.Thumbnails.getThumbnail(
-                                    context.contentResolver,
-                                    id,
-                                    MediaStore.Video.Thumbnails.MINI_KIND,
-                                    null
-                                )
-                            }
-                        } catch (e: Exception) {
-                            // MediaStore thumbnail fail, fallback to retriever
-                        }
-
-                        if (bmp == null) {
-                            val retriever = android.media.MediaMetadataRetriever()
-                            try {
-                                retriever.setDataSource(context, contentUri)
-                                bmp = retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                    ?: retriever.frameAtTime
-                            } catch (e: Exception) {
-                                if (filePath.isNotEmpty()) {
-                                    try {
-                                        retriever.setDataSource(filePath)
-                                        bmp = retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                            ?: retriever.frameAtTime
-                                    } catch (ex: Exception) {
-                                        // Ignore
-                                    }
-                                }
-                            } finally {
-                                try { retriever.release() } catch (e: Exception) {}
-                            }
-                        }
-
-                        if (bmp != null) {
-                            try {
-                                thumbFile.outputStream().use { out ->
-                                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
-                                }
-                                thumbUriStr = Uri.fromFile(thumbFile).toString()
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            } finally {
-                                bmp.recycle()
-                            }
-                        }
-                    }
-
-                    videos.add(
-                        Video(
+                    videoEntities.add(
+                        VideoEntity(
                             id = id,
                             uriString = contentUri.toString(),
                             title = title,
@@ -180,6 +125,6 @@ class VideoMediaStoreScanner(private val context: Context) {
             e.printStackTrace()
         }
 
-        videos
+        videoEntities
     }
 }

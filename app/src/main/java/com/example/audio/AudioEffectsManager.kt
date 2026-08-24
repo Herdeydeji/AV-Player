@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 
 class AudioEffectsManager(private val context: Context) {
 
@@ -13,6 +14,7 @@ class AudioEffectsManager(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var virtualizer: Virtualizer? = null
 
     val audityAudioProcessor = AudityAudioProcessor()
 
@@ -97,27 +99,36 @@ class AudioEffectsManager(private val context: Context) {
             } catch (e: Exception) {
                 e.printStackTrace()
             }
+            try {
+                virtualizer = Virtualizer(0, sessionId).apply { enabled = true }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
         applyAllEffects()
     }
 
     fun getActiveBands(): List<Float> {
-        return when (equalizerPreset) {
-            "ORIGINAL", "FLAT" -> listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
-            "AV_ENHANCED" -> {
-                val base = listOf(4f, 2f, -1f, 0f, 1f, 3f, 2f, 2f, 1f)
+        return when (equalizerPreset.uppercase()) {
+            "ORIGINAL", "FLAT", "DIRECT", "CLEAN" -> listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            "AV_ENHANCED", "AUDITY_ENHANCED" -> {
+                val base = listOf(3.5f, 2f, -0.5f, 0.5f, 1.5f, 2.5f, 2f, 1.5f, 1f)
                 if (vocalClarityEnabled) {
                     base.mapIndexed { idx, valDb ->
                         if (idx in 4..6) valDb + 2f else valDb
                     }
                 } else base
             }
-            "BASS" -> listOf(6f, 4f, 1f, 0f, 0f, 0f, 0f, 0f, 0f)
-            "VOCAL" -> listOf(-2f, -1f, 0f, 1f, 3f, 4f, 3f, 1f, 0f)
-            "LOUD" -> listOf(2f, 1f, 0f, 0f, 1f, 1f, 2f, 2f, 1f)
-            "CRISP" -> listOf(0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 4f)
+            "BASS", "BASS_BOOST" -> listOf(6f, 4.5f, 2f, 0.5f, 0f, 0f, 0f, 0f, 0f)
+            "TREBLE", "TREBLE_BOOST", "CRISP" -> listOf(0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 4f)
+            "VOCAL", "VOCAL_CLARITY" -> listOf(-2f, -1f, 0f, 1.5f, 3.5f, 4.5f, 3f, 1.5f, 0.5f)
+            "CLASSICAL" -> listOf(4f, 3f, 2f, 1f, -1f, 1f, 2.5f, 3.5f, 4f)
+            "POP" -> listOf(-1f, 1.5f, 3f, 4f, 3.5f, 1.5f, -0.5f, 1f, 2f)
+            "ROCK" -> listOf(4.5f, 3f, -1f, -1.5f, 0.5f, 2.5f, 4f, 4.5f, 4.5f)
+            "GOSPEL" -> listOf(3f, 2.5f, 1f, 1.5f, 3f, 4f, 3.5f, 3f, 2.5f)
+            "LOUD" -> listOf(2.5f, 1.5f, 0f, 0.5f, 1f, 1.5f, 2f, 2.5f, 2f)
             "CUSTOM" -> customEqBands
-            else -> listOf(4f, 2f, -1f, 0f, 1f, 3f, 2f, 2f, 1f)
+            else -> listOf(3.5f, 2f, -0.5f, 0.5f, 1.5f, 2.5f, 2f, 1.5f, 1f)
         }
     }
 
@@ -133,7 +144,7 @@ class AudioEffectsManager(private val context: Context) {
             0f
         }
 
-        // Apply preamp headroom protection dynamically
+        // Apply preamp headroom protection dynamically to avoid digital clipping
         val finalPreamp = preampGain - maxBoost
         audityAudioProcessor.preampGainDb = finalPreamp
 
@@ -141,13 +152,13 @@ class AudioEffectsManager(private val context: Context) {
         try {
             val bb = bassBoost
             if (bb != null) {
-                if (audioEnhancementEnabled && bassBoostEnabled) {
+                if (audioEnhancementEnabled && bassBoostEnabled && bb.strengthSupported) {
                     bb.enabled = true
                     val strengthValue = when (enhancementStrength) {
                         "LOW" -> 300
-                        "MEDIUM" -> 600
-                        "HIGH" -> 1000
-                        else -> 600
+                        "MEDIUM" -> 550
+                        "HIGH" -> 850
+                        else -> 550
                     }
                     bb.setStrength(strengthValue.toShort())
                 } else {
@@ -165,10 +176,10 @@ class AudioEffectsManager(private val context: Context) {
                 if (audioEnhancementEnabled && loudnessEnabled) {
                     le.enabled = true
                     val gainmB = when (enhancementStrength) {
-                        "LOW" -> 200 // +2 dB
-                        "MEDIUM" -> 400 // +4 dB
-                        "HIGH" -> 800 // +8 dB
-                        else -> 400
+                        "LOW" -> 150 // +1.5 dB
+                        "MEDIUM" -> 300 // +3.0 dB
+                        "HIGH" -> 500 // +5.0 dB
+                        else -> 300
                     }
                     le.setTargetGain(gainmB)
                 } else {
@@ -207,9 +218,9 @@ class AudioEffectsManager(private val context: Context) {
 
                         val baseGain = activeBands[i]
                         val scaledGain = when (enhancementStrength) {
-                            "LOW" -> baseGain * 0.5f
+                            "LOW" -> baseGain * 0.6f
                             "MEDIUM" -> baseGain
-                            "HIGH" -> baseGain * 1.5f
+                            "HIGH" -> baseGain * 1.3f
                             else -> baseGain
                         }
 
@@ -241,6 +252,12 @@ class AudioEffectsManager(private val context: Context) {
         try {
             loudnessEnhancer?.release()
             loudnessEnhancer = null
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        try {
+            virtualizer?.release()
+            virtualizer = null
         } catch (e: Exception) {
             e.printStackTrace()
         }

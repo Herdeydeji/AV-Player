@@ -9,6 +9,11 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,7 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.ThemeMode
+import com.example.transfer.ui.FileTransferScreen
+import com.example.transfer.viewmodel.FileTransferViewModel
 import com.example.ui.components.MiniPlayer
+import com.example.ui.components.OnboardingTourOverlay
 import com.example.ui.components.PermissionHandler
 import androidx.compose.material.icons.filled.Movie
 import com.example.data.model.Video
@@ -119,6 +127,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     val context = LocalContext.current
+    val transferViewModel: FileTransferViewModel = viewModel()
 
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
@@ -146,6 +155,19 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val playerError by viewModel.playerError.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val activeLyricLineIndex by viewModel.activeLyricLineIndex.collectAsStateWithLifecycle()
+    val downloadedLyrics by viewModel.downloadedLyrics.collectAsStateWithLifecycle()
+    val hasCompletedOnboarding by viewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
+
+    // Vault & Status States
+    val vaultPin by viewModel.vaultPin.collectAsStateWithLifecycle()
+    val vaultSongIds by viewModel.vaultSongIds.collectAsStateWithLifecycle()
+    val vaultVideoIds by viewModel.vaultVideoIds.collectAsStateWithLifecycle()
+    val myStatusText by viewModel.myStatusText.collectAsStateWithLifecycle()
+    val allSongs by viewModel.allSongs.collectAsStateWithLifecycle()
+    val allVideos by videoViewModel.allVideos.collectAsStateWithLifecycle()
+    val statusItems by viewModel.statusItems.collectAsStateWithLifecycle()
 
     // Audio Enhancement States
     val audioEnhancementEnabled by viewModel.audioEnhancementEnabled.collectAsStateWithLifecycle()
@@ -163,6 +185,13 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     var libraryTab by remember { mutableIntStateOf(0) }
     var showNowPlayingScreen by remember { mutableStateOf(false) }
     var activeVideoPlayback by remember { mutableStateOf<Pair<Video, List<Video>>?>(null) }
+    var showOnboardingTour by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hasCompletedOnboarding) {
+        if (!hasCompletedOnboarding) {
+            showOnboardingTour = true
+        }
+    }
 
     LaunchedEffect(playerError) {
         playerError?.let { err ->
@@ -174,7 +203,7 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
-                if (currentScreen != "settings" && activeVideoPlayback == null) {
+                if (currentScreen in listOf("home", "library", "videos", "playlists", "search") && activeVideoPlayback == null) {
                     Column {
                         // Mini Player
                         if (currentSong != null) {
@@ -268,6 +297,7 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                             when (category) {
                                 "videos" -> currentScreen = "videos"
                                 "favorites" -> currentScreen = "playlists"
+                                "vault" -> currentScreen = "vault"
                                 "recent" -> {
                                     libraryTab = 0
                                     currentScreen = "library"
@@ -287,10 +317,19 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         },
                         onNavigateToSettings = { currentScreen = "settings" },
                         onNavigateToSearch = { currentScreen = "search" },
+                        onNavigateToTransfer = { currentScreen = "transfer" },
                         onScanMusic = {
                             viewModel.rescanMusic()
                             videoViewModel.scanVideos()
-                        }
+                        },
+                        onStartTour = { showOnboardingTour = true },
+                        myStatusText = myStatusText,
+                        onUpdateStatusText = { viewModel.setMyStatusText(it) },
+                        statusItems = statusItems,
+                        onAddStatusItem = { text, title, sId -> viewModel.addStatusItem(text, title, sId) },
+                        onDeleteStatusItem = { id -> viewModel.deleteStatusItem(id) },
+                        onPlaySong = { song -> viewModel.playSong(song, songs) },
+                        vaultPin = vaultPin
                     )
 
                     "library" -> LibraryScreen(
@@ -302,6 +341,7 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         isPlaying = isPlaying,
                         sortOrder = sortOrder,
                         playlists = playlists,
+                        downloadedLyrics = downloadedLyrics,
                         initialTab = libraryTab,
                         isScanning = isScanning,
                         onSongClick = { song, list -> viewModel.playSong(song, list) },
@@ -311,7 +351,9 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         onAddToPlaylist = { pId, sId -> viewModel.addSongToPlaylist(pId, sId) },
                         onAddToQueue = { song -> viewModel.addToQueue(song) },
                         onDeleteSong = { song -> viewModel.deleteSong(song) },
-                        onSortOrderChange = { order -> viewModel.setSortOrder(order) }
+                        onRemoveDownloadedLyrics = { lyrics -> viewModel.removeDownloadedLyrics(lyrics) },
+                        onSortOrderChange = { order -> viewModel.setSortOrder(order) },
+                        onNavigateToTransfer = { currentScreen = "transfer" }
                     )
 
                     "videos" -> VideosScreen(
@@ -354,39 +396,76 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                         onDeleteSong = { song -> viewModel.deleteSong(song) }
                     )
 
-                    "settings" -> SettingsScreen(
-                        themeMode = themeMode,
-                        sortOrder = sortOrder,
-                        isScanning = isScanning,
-                        onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
-                        onSortOrderChange = { order -> viewModel.setSortOrder(order) },
-                        onRescanMusic = { viewModel.rescanMusic() },
-                        onNavigateBack = { currentScreen = "home" },
-                        audioEnhancementEnabled = audioEnhancementEnabled,
-                        enhancementStrength = enhancementStrength,
-                        equalizerPreset = equalizerPreset,
-                        bassBoostEnabled = bassBoostEnabled,
-                        vocalClarityEnabled = vocalClarityEnabled,
-                        loudnessEnabled = loudnessEnabled,
-                        stereoBalance = stereoBalance,
-                        monoEnabled = monoEnabled,
-                        preampGain = preampGain,
-                        eqBands = eqBands,
-                        onAudioEnhancementEnabledChange = { viewModel.setAudioEnhancementEnabled(it) },
-                        onEnhancementStrengthChange = { viewModel.setEnhancementStrength(it) },
-                        onEqualizerPresetChange = { viewModel.setEqualizerPreset(it) },
-                        onBassBoostEnabledChange = { viewModel.setBassBoostEnabled(it) },
-                        onVocalClarityEnabledChange = { viewModel.setVocalClarityEnabled(it) },
-                        onLoudnessEnabledChange = { viewModel.setLoudnessEnabled(it) },
-                        onStereoBalanceChange = { viewModel.setStereoBalance(it) },
-                        onMonoEnabledChange = { viewModel.setMonoEnabled(it) },
-                        onPreampGainChange = { viewModel.setPreampGain(it) },
-                        onEqBandsChange = { viewModel.setEqBands(it) },
-                        onResetAudioSettings = { viewModel.resetAudioSettings() }
-                    )
-                }
+                    "settings" -> {
+                        SettingsScreen(
+                            themeMode = themeMode,
+                            sortOrder = sortOrder,
+                            isScanning = isScanning,
+                            onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
+                            onSortOrderChange = { order -> viewModel.setSortOrder(order) },
+                            onRescanMusic = { viewModel.rescanMusic() },
+                            onNavigateBack = { currentScreen = "home" },
+                            audioEnhancementEnabled = audioEnhancementEnabled,
+                            enhancementStrength = enhancementStrength,
+                            equalizerPreset = equalizerPreset,
+                            bassBoostEnabled = bassBoostEnabled,
+                            vocalClarityEnabled = vocalClarityEnabled,
+                            loudnessEnabled = loudnessEnabled,
+                            stereoBalance = stereoBalance,
+                            monoEnabled = monoEnabled,
+                            preampGain = preampGain,
+                            eqBands = eqBands,
+                            onAudioEnhancementEnabledChange = { viewModel.setAudioEnhancementEnabled(it) },
+                            onEnhancementStrengthChange = { viewModel.setEnhancementStrength(it) },
+                            onEqualizerPresetChange = { viewModel.setEqualizerPreset(it) },
+                            onBassBoostEnabledChange = { viewModel.setBassBoostEnabled(it) },
+                            onVocalClarityEnabledChange = { viewModel.setVocalClarityEnabled(it) },
+                            onLoudnessEnabledChange = { viewModel.setLoudnessEnabled(it) },
+                            onStereoBalanceChange = { viewModel.setStereoBalance(it) },
+                            onMonoEnabledChange = { viewModel.setMonoEnabled(it) },
+                            onPreampGainChange = { viewModel.setPreampGain(it) },
+                            onEqBandsChange = { viewModel.setEqBands(it) },
+                            onResetAudioSettings = { viewModel.resetAudioSettings() },
+                            onReplayOnboarding = { showOnboardingTour = true }
+                        )
+                    }
+                    "transfer" -> {
+                        FileTransferScreen(
+                            viewModel = transferViewModel,
+                            songs = songs,
+                            videos = rawVideos,
+                            onNavigateBack = { currentScreen = "home" },
+                            onCompleteRescanMedia = {
+                                viewModel.rescanMusic()
+                                videoViewModel.scanVideos()
+                            }
+                        )
+                    }
+                    "vault" -> {
+                        AudityVaultScreen(
+                            vaultSongIds = vaultSongIds,
+                            vaultVideoIds = vaultVideoIds,
+                            currentPin = vaultPin,
+                            allSongs = allSongs,
+                            allVideos = allVideos,
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
+                            onSongClick = { song, list -> viewModel.playSong(song, list) },
+                            onVideoClick = { video, list ->
+                                if (isPlaying) {
+                                    viewModel.togglePlayPause()
+                                }
+                                activeVideoPlayback = Pair(video, list)
+                            },
+                            onToggleSongVault = { songId -> viewModel.toggleSongVault(songId) },
+                            onToggleVideoVault = { videoId -> viewModel.toggleVideoVault(videoId) },
+                            onChangePin = { newPin -> viewModel.setVaultPin(newPin) },
+                            onNavigateBack = { currentScreen = "home" }
+                        )
+                    }
             }
         }
+    }
 
         // Full Screen Video Player
         if (activeVideoPlayback != null) {
@@ -394,7 +473,10 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                 video = activeVideoPlayback!!.first,
                 playlist = activeVideoPlayback!!.second,
                 videoViewModel = videoViewModel,
-                onBackClick = { activeVideoPlayback = null }
+                onBackClick = {
+                    videoViewModel.brightnessController.detach(context as? ComponentActivity)
+                    activeVideoPlayback = null
+                }
             )
         }
 
@@ -412,6 +494,8 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                 shuffleModeEnabled = shuffleModeEnabled,
                 repeatMode = repeatMode,
                 queue = queue,
+                lyricsState = lyricsState,
+                activeLyricLineIndex = activeLyricLineIndex,
                 onDismiss = { showNowPlayingScreen = false },
                 onTogglePlayPause = { viewModel.togglePlayPause() },
                 onSeekTo = { pos -> viewModel.seekTo(pos) },
@@ -421,7 +505,32 @@ fun AudityMainApp(viewModel: MusicViewModel, videoViewModel: VideoViewModel) {
                 onToggleRepeat = { viewModel.toggleRepeat() },
                 onToggleFavorite = { song -> viewModel.toggleFavorite(song) },
                 onRemoveFromQueue = { idx -> viewModel.removeFromQueue(idx) },
-                onClearQueue = { viewModel.clearQueue() }
+                onClearQueue = { viewModel.clearQueue() },
+                onDownloadLyrics = { lyrics -> viewModel.downloadLyrics(lyrics) },
+                onRemoveDownloadedLyrics = { lyrics -> viewModel.removeDownloadedLyrics(lyrics) },
+                onRefreshLyrics = { viewModel.retryLyrics() },
+                onSearchLyricsManually = { title, artist -> viewModel.searchLyricsManually(queryTitle = title, queryArtist = artist) }
+            )
+        }
+
+        // Interactive First-Run Onboarding Tour Overlay
+        AnimatedVisibility(
+            visible = showOnboardingTour,
+            enter = fadeIn(animationSpec = tween(300)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(animationSpec = tween(220)) + scaleOut(targetScale = 0.92f)
+        ) {
+            OnboardingTourOverlay(
+                onFinishTour = {
+                    viewModel.setHasCompletedOnboarding(true)
+                    showOnboardingTour = false
+                },
+                onSkipTour = {
+                    viewModel.setHasCompletedOnboarding(true)
+                    showOnboardingTour = false
+                },
+                onNavigateToTab = { tab ->
+                    currentScreen = tab
+                }
             )
         }
     }

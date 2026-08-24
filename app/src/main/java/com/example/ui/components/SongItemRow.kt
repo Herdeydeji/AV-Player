@@ -17,12 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.Playlist
 import com.example.data.model.Song
@@ -41,9 +43,18 @@ fun SongItemRow(
     showFavoriteIcon: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var isError by remember(song.id, song.artworkUri, song.contentUri) { mutableStateOf(false) }
+
+    val artModel = remember(song.id, song.artworkUri, song.contentUri) {
+        ImageRequest.Builder(context)
+            .data(song.artworkUri ?: song.contentUri)
+            .crossfade(true)
+            .build()
+    }
 
     Surface(
         modifier = modifier
@@ -73,14 +84,18 @@ fun SongItemRow(
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (song.artworkUri != null) {
+                    if (!isError) {
                         AsyncImage(
-                            model = song.artworkUri,
+                            model = artModel,
                             contentDescription = "Album art for ${song.album}",
                             modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Crop,
+                            onError = { isError = true },
+                            onSuccess = { isError = false }
                         )
-                    } else {
+                    }
+
+                    if (isError) {
                         Icon(
                             imageVector = Icons.Default.MusicNote,
                             contentDescription = null,

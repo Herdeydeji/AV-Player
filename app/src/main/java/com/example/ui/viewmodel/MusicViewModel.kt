@@ -9,6 +9,7 @@ import com.example.data.mediastore.MediaStoreScanner
 import com.example.data.model.*
 import com.example.data.repository.MusicRepository
 import com.example.data.preferences.UserPreferencesRepository
+import com.example.lyrics.repository.LyricsRepository
 import com.example.service.PlaybackConnection
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -19,7 +20,25 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val scanner = MediaStoreScanner(application)
     val preferencesRepository = UserPreferencesRepository(application)
     val musicRepository = MusicRepository(application, scanner, db.musicDao(), preferencesRepository)
+    val lyricsRepository = LyricsRepository(application, db.lyricsDao())
     val playbackConnection = PlaybackConnection(application)
+    private val lyricsSynchronizer = com.example.lyrics.util.LyricsSynchronizer()
+
+    // Lyrics State
+    private val _lyricsState = MutableStateFlow<LyricsState>(LyricsState.Idle)
+    val lyricsState: StateFlow<LyricsState> = _lyricsState.asStateFlow()
+
+    val activeLyricLineIndex: StateFlow<Int> = combine(_lyricsState, playbackConnection.playbackPosition) { state, pos ->
+        when (state) {
+            is LyricsState.AvailableOnline -> lyricsSynchronizer.getActiveIndex(state.lines, pos)
+            is LyricsState.Downloaded -> lyricsSynchronizer.getActiveIndex(state.lines, pos)
+            else -> -1
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = -1
+    )
 
     val songs: StateFlow<List<Song>> = musicRepository.songs.stateIn(
         scope = viewModelScope,
@@ -57,6 +76,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
+    val downloadedLyrics: StateFlow<List<Lyrics>> = lyricsRepository.getAllDownloadedLyrics().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val recentlyPlayed: StateFlow<List<Song>> = musicRepository.recentlyPlayed.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -71,6 +96,42 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     val isScanning: StateFlow<Boolean> = musicRepository.isScanning
 
+    val vaultPin: StateFlow<String> = preferencesRepository.vaultPin.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "1234"
+    )
+
+    val vaultSongIds: StateFlow<Set<String>> = preferencesRepository.vaultSongIds.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptySet()
+    )
+
+    val vaultVideoIds: StateFlow<Set<String>> = preferencesRepository.vaultVideoIds.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptySet()
+    )
+
+    val myStatusText: StateFlow<String> = preferencesRepository.myStatusText.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = "Vibing with Audity 🎧"
+    )
+
+    val allSongs: StateFlow<List<Song>> = musicRepository.allSongs.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val statusItems: StateFlow<List<StatusItem>> = preferencesRepository.statusItems.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val sortOrder: StateFlow<SortOrder> = musicRepository.sortOrder.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -82,6 +143,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = ThemeMode.DARK
     )
+
+    val hasCompletedOnboarding: StateFlow<Boolean> = preferencesRepository.hasCompletedOnboarding.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
+    )
+
+    fun setHasCompletedOnboarding(completed: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setHasCompletedOnboarding(completed)
+        }
+    }
 
     // Player States
     val currentSong: StateFlow<Song?> = combine(playbackConnection.currentSong, musicRepository.favoriteIds) { activeSong, favIds ->
@@ -166,6 +239,57 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        // Auto fetch lyrics when current song changes
+        viewModelScope.launch {
+            currentSong.collect { song ->
+                if (song != null) {
+                    fetchLyrics(song, force = false)
+                } else {
+                    _lyricsState.value = LyricsState.Idle
+                }
+            }
+        }
+    }
+
+    fun fetchLyrics(song: Song? = currentSong.value, force: Boolean = false) {
+        val targetSong = song ?: return
+        viewModelScope.launch {
+            _lyricsState.value = LyricsState.Loading("Fetching lyrics...")
+            val resultState = lyricsRepository.getLyrics(targetSong, forceRefresh = force)
+            if (currentSong.value?.id == targetSong.id) {
+                _lyricsState.value = resultState
+            }
+        }
+    }
+
+    fun searchLyricsManually(song: Song? = currentSong.value, queryTitle: String, queryArtist: String) {
+        val targetSong = song ?: return
+        viewModelScope.launch {
+            _lyricsState.value = LyricsState.Loading("Searching online lyrics...")
+            val resultState = lyricsRepository.searchLyricsCustom(targetSong, queryTitle, queryArtist)
+            if (currentSong.value?.id == targetSong.id) {
+                _lyricsState.value = resultState
+            }
+        }
+    }
+
+    fun downloadLyrics(lyrics: Lyrics) {
+        viewModelScope.launch {
+            val updatedState = lyricsRepository.downloadLyrics(lyrics)
+            _lyricsState.value = updatedState
+        }
+    }
+
+    fun removeDownloadedLyrics(lyrics: Lyrics) {
+        viewModelScope.launch {
+            val updatedState = lyricsRepository.removeDownloadedLyrics(lyrics)
+            _lyricsState.value = updatedState
+        }
+    }
+
+    fun retryLyrics() {
+        currentSong.value?.let { fetchLyrics(it, force = true) }
     }
 
     fun setPermissionGranted(granted: Boolean) {
@@ -301,6 +425,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmDeleteSong() {
         val song = pendingSongToDelete.value ?: return
         viewModelScope.launch {
+            lyricsRepository.deleteLyricsForSong(song.id)
             musicRepository.confirmDeleteSong(song)
             pendingSongToDelete.value = null
         }
@@ -450,6 +575,42 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun resetAudioSettings() {
         viewModelScope.launch {
             preferencesRepository.resetAudioSettings()
+        }
+    }
+
+    fun toggleSongVault(songId: Long) {
+        viewModelScope.launch {
+            preferencesRepository.toggleSongVault(songId)
+        }
+    }
+
+    fun toggleVideoVault(videoId: Long) {
+        viewModelScope.launch {
+            preferencesRepository.toggleVideoVault(videoId)
+        }
+    }
+
+    fun setVaultPin(newPin: String) {
+        viewModelScope.launch {
+            preferencesRepository.setVaultPin(newPin)
+        }
+    }
+
+    fun setMyStatusText(status: String) {
+        viewModelScope.launch {
+            preferencesRepository.setMyStatusText(status)
+        }
+    }
+
+    fun addStatusItem(text: String, songTitle: String?, songId: Long?) {
+        viewModelScope.launch {
+            preferencesRepository.addStatusItem(text, songTitle, songId)
+        }
+    }
+
+    fun deleteStatusItem(id: String) {
+        viewModelScope.launch {
+            preferencesRepository.deleteStatusItem(id)
         }
     }
 

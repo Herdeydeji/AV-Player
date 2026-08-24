@@ -6,6 +6,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VideoDao {
+    // Cached Videos
+    @Query("SELECT * FROM cached_videos ORDER BY dateAdded DESC")
+    fun getAllVideosFlow(): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM cached_videos ORDER BY dateAdded DESC")
+    suspend fun getAllVideos(): List<VideoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVideos(videos: List<VideoEntity>)
+
+    @Query("DELETE FROM cached_videos WHERE id = :videoId")
+    suspend fun deleteVideo(videoId: Long)
+
+    @Query("DELETE FROM cached_videos WHERE id IN (:videoIds)")
+    suspend fun deleteVideos(videoIds: List<Long>)
+
+    @Query("DELETE FROM cached_videos")
+    suspend fun clearVideos()
+
     // Resume Progress
     @Query("SELECT * FROM video_resume ORDER BY lastUpdated DESC")
     fun getAllVideoResumeProgress(): Flow<List<VideoResumeEntity>>

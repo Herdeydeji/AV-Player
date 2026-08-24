@@ -6,6 +6,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MusicDao {
+    // Cached Songs
+    @Query("SELECT * FROM cached_songs ORDER BY title ASC")
+    fun getAllSongsFlow(): Flow<List<SongEntity>>
+
+    @Query("SELECT * FROM cached_songs ORDER BY title ASC")
+    suspend fun getAllSongs(): List<SongEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSongs(songs: List<SongEntity>)
+
+    @Query("DELETE FROM cached_songs WHERE id = :songId")
+    suspend fun deleteSong(songId: Long)
+
+    @Query("DELETE FROM cached_songs WHERE id IN (:songIds)")
+    suspend fun deleteSongs(songIds: List<Long>)
+
+    @Query("DELETE FROM cached_songs")
+    suspend fun clearSongs()
+
     // Favorites
     @Query("SELECT songId FROM favorites")
     fun getAllFavoriteIds(): Flow<List<Long>>

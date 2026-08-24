@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.RepeatMode
 import com.example.data.model.SortOrder
+import com.example.data.model.StatusItem
 import com.example.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -46,6 +47,115 @@ class UserPreferencesRepository(private val context: Context) {
         // Layout Preferences
         val VIDEO_IS_GRID_VIEW = booleanPreferencesKey("video_is_grid_view")
         val MUSIC_IS_GRID_VIEW = booleanPreferencesKey("music_is_grid_view")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+
+        // Vault & Status Preferences
+        val VAULT_PIN = stringPreferencesKey("vault_pin")
+        val VAULT_SONG_IDS = stringSetPreferencesKey("vault_song_ids")
+        val VAULT_VIDEO_IDS = stringSetPreferencesKey("vault_video_ids")
+        val MY_STATUS_TEXT = stringPreferencesKey("my_status_text")
+        val MY_STATUS_ITEMS = stringSetPreferencesKey("my_status_items")
+    }
+
+    val vaultPin: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.VAULT_PIN] ?: "1234"
+    }
+
+    val vaultSongIds: Flow<Set<String>> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.VAULT_SONG_IDS] ?: emptySet()
+    }
+
+    val vaultVideoIds: Flow<Set<String>> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.VAULT_VIDEO_IDS] ?: emptySet()
+    }
+
+    val myStatusText: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.MY_STATUS_TEXT] ?: "Vibing with Audity 🎧"
+    }
+
+    val statusItems: Flow<List<StatusItem>> = context.dataStore.data.map { preferences ->
+        val rawSet = preferences[PreferencesKeys.MY_STATUS_ITEMS] ?: emptySet()
+        rawSet.mapNotNull { itemStr ->
+            try {
+                val parts = itemStr.split("::")
+                if (parts.size >= 5) {
+                    com.example.data.model.StatusItem(
+                        id = parts[0],
+                        text = parts[1],
+                        songTitle = if (parts[2] == "null") null else parts[2],
+                        songId = if (parts[3] == "null") null else parts[3].toLongOrNull(),
+                        createdAt = parts[4].toLongOrNull() ?: System.currentTimeMillis()
+                    )
+                } else null
+            } catch (e: Exception) {
+                null
+            }
+        }.sortedByDescending { it.createdAt }
+    }
+
+    suspend fun setVaultPin(newPin: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.VAULT_PIN] = newPin
+        }
+    }
+
+    suspend fun toggleSongVault(songId: Long) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.VAULT_SONG_IDS] ?: emptySet()
+            val idStr = songId.toString()
+            val updated = if (current.contains(idStr)) {
+                current - idStr
+            } else {
+                current + idStr
+            }
+            preferences[PreferencesKeys.VAULT_SONG_IDS] = updated
+        }
+    }
+
+    suspend fun toggleVideoVault(videoId: Long) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.VAULT_VIDEO_IDS] ?: emptySet()
+            val idStr = videoId.toString()
+            val updated = if (current.contains(idStr)) {
+                current - idStr
+            } else {
+                current + idStr
+            }
+            preferences[PreferencesKeys.VAULT_VIDEO_IDS] = updated
+        }
+    }
+
+    suspend fun setMyStatusText(status: String) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.MY_STATUS_TEXT] = status
+        }
+    }
+
+    suspend fun addStatusItem(text: String, songTitle: String?, songId: Long?) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.MY_STATUS_ITEMS] ?: emptySet()
+            val newItemId = System.currentTimeMillis().toString()
+            val itemStr = "$newItemId::$text::${songTitle ?: "null"}::${songId?.toString() ?: "null"}::$newItemId"
+            preferences[PreferencesKeys.MY_STATUS_ITEMS] = current + itemStr
+        }
+    }
+
+    suspend fun deleteStatusItem(id: String) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[PreferencesKeys.MY_STATUS_ITEMS] ?: emptySet()
+            val updated = current.filter { !it.startsWith("$id::") }.toSet()
+            preferences[PreferencesKeys.MY_STATUS_ITEMS] = updated
+        }
+    }
+
+    val hasCompletedOnboarding: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PreferencesKeys.HAS_COMPLETED_ONBOARDING] ?: false
+    }
+
+    suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.HAS_COMPLETED_ONBOARDING] = completed
+        }
     }
 
     val videoIsGridView: Flow<Boolean> = context.dataStore.data.map { preferences ->

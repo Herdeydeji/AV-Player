@@ -3,8 +3,11 @@ package com.example.data.repository
 import android.app.PendingIntent
 import android.app.RecoverableSecurityException
 import android.content.Context
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import com.example.data.local.VideoDao
 import com.example.data.local.entities.*
@@ -13,29 +16,36 @@ import com.example.data.model.Video
 import com.example.data.model.VideoFolder
 import com.example.data.model.VideoPlaylist
 import com.example.data.model.VideoProgress
-import kotlinx.coroutines.Dispatchers
+import com.example.data.preferences.UserPreferencesRepository
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class VideoRepository(
     private val context: Context,
-    private val videoDao: VideoDao
+    private val videoDao: VideoDao,
+    private val preferences: UserPreferencesRepository = UserPreferencesRepository(context)
 ) {
+    private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val scanner = VideoMediaStoreScanner(context)
 
     private val _rawVideos = MutableStateFlow<List<Video>>(emptyList())
 
     val playedVideoIds: Flow<List<Long>> = videoDao.getAllPlayedVideoIds()
 
-    val videos: Flow<List<Video>> = combine(_rawVideos, playedVideoIds) { rawList, playedIds ->
+    val allVideos: Flow<List<Video>> = combine(_rawVideos, playedVideoIds) { rawList, playedIds ->
         val playedSet = playedIds.toSet()
         rawList.map { video ->
             video.copy(isPlayed = playedSet.contains(video.id))
         }
     }
 
-    private val _isScanning = MutableStateFlow(true)
+    val videos: Flow<List<Video>> = combine(allVideos, preferences.vaultVideoIds) { videosList, vaultIds ->
+        val vaultSet = vaultIds.toSet()
+        videosList.filter { !vaultSet.contains(it.id.toString()) }
+    }
+
+    private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     // Favorite video IDs
@@ -97,11 +107,70 @@ class VideoRepository(
         list.map { VideoPlaylist(id = it.id, name = it.name, createdAt = it.createdAt) }
     }
 
+    init {
+        // 1. Immediately load cached videos from local Room database
+        repositoryScope.launch {
+            videoDao.getAllVideosFlow().collect { cachedList ->
+                if (cachedList.isNotEmpty() || _rawVideos.value.isEmpty()) {
+                    _rawVideos.value = cachedList.map { it.toVideo() }
+                }
+            }
+        }
+
+        // 2. Register MediaStore ContentObserver for real-time video library sync
+        try {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                private var lastScanTime = 0L
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastScanTime > 1500) {
+                        lastScanTime = now
+                        repositoryScope.launch {
+                            scanVideos()
+                        }
+                    }
+                }
+            }
+            val collectionUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            } else {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            }
+            context.contentResolver.registerContentObserver(collectionUri, true, observer)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     suspend fun scanVideos() = withContext(Dispatchers.IO) {
         _isScanning.value = true
         try {
-            val scanned = scanner.scanVideoFiles()
-            _rawVideos.value = scanned
+            val scannedEntities = scanner.scanVideoFiles()
+            val existingCached = videoDao.getAllVideos().associateBy { it.id }
+
+            val toUpsert = mutableListOf<VideoEntity>()
+            for (scanned in scannedEntities) {
+                val existing = existingCached[scanned.id]
+                if (existing == null || existing.dateModified != scanned.dateModified || existing.durationMs != scanned.durationMs) {
+                    toUpsert.add(scanned)
+                }
+            }
+
+            val scannedIds = scannedEntities.map { it.id }.toSet()
+            val toDeleteIds = existingCached.keys.filter { !scannedIds.contains(it) }
+
+            if (toUpsert.isNotEmpty()) {
+                videoDao.insertVideos(toUpsert)
+            }
+            if (toDeleteIds.isNotEmpty()) {
+                videoDao.deleteVideos(toDeleteIds)
+            }
+
+            if (scannedEntities.isEmpty() && existingCached.isNotEmpty()) {
+                videoDao.clearVideos()
+            }
+
+            _rawVideos.value = scannedEntities.map { it.toVideo() }
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
@@ -112,7 +181,6 @@ class VideoRepository(
     suspend fun saveResumePosition(videoId: Long, positionMs: Long, durationMs: Long) = withContext(Dispatchers.IO) {
         if (positionMs <= 0) return@withContext
         if (durationMs > 0 && positionMs >= (durationMs * 0.95)) {
-            // Video almost finished, clear resume progress
             videoDao.deleteVideoResume(videoId)
         } else {
             videoDao.saveVideoResume(
@@ -228,6 +296,7 @@ class VideoRepository(
         }
 
         if (pendingIntent == null) {
+            videoDao.deleteVideo(video.id)
             videoDao.removeVideoFavorite(video.id)
             videoDao.deleteVideoResume(video.id)
             videoDao.removeVideoFromAllPlaylists(video.id)
@@ -238,6 +307,7 @@ class VideoRepository(
     }
 
     suspend fun confirmDeleteVideo(video: Video) = withContext(Dispatchers.IO) {
+        videoDao.deleteVideo(video.id)
         videoDao.removeVideoFavorite(video.id)
         videoDao.deleteVideoResume(video.id)
         videoDao.removeVideoFromAllPlaylists(video.id)

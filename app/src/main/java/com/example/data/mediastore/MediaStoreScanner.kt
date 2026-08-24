@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import com.example.data.local.entities.SongEntity
 import com.example.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,8 +13,8 @@ import java.io.File
 
 class MediaStoreScanner(private val context: Context) {
 
-    suspend fun scanAudioFiles(): List<Song> = withContext(Dispatchers.IO) {
-        val songs = mutableListOf<Song>()
+    suspend fun scanAudioFiles(): List<SongEntity> = withContext(Dispatchers.IO) {
+        val songEntities = mutableListOf<SongEntity>()
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
@@ -30,6 +31,7 @@ class MediaStoreScanner(private val context: Context) {
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.DATA
         ).apply {
@@ -59,6 +61,7 @@ class MediaStoreScanner(private val context: Context) {
                 val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
                 val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
                 val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val dateModifiedColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
                 val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 val albumArtistColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -82,6 +85,7 @@ class MediaStoreScanner(private val context: Context) {
                     val track = cursor.getInt(trackColumn)
                     val year = cursor.getInt(yearColumn)
                     val dateAdded = cursor.getLong(dateAddedColumn)
+                    val dateModified = if (dateModifiedColumn >= 0) cursor.getLong(dateModifiedColumn) else dateAdded
                     val fileSize = cursor.getLong(sizeColumn)
                     val filePath = cursor.getString(dataColumn) ?: ""
 
@@ -90,37 +94,13 @@ class MediaStoreScanner(private val context: Context) {
                         id
                     )
 
-                    var artworkUri: Uri? = null
-                    try {
-                        val albumArtUri = ContentUris.withAppendedId(
+                    // Fast album art URI reference using standard MediaStore Uri - non-blocking!
+                    val artworkUri = if (albumId > 0) {
+                        ContentUris.withAppendedId(
                             Uri.parse("content://media/external/audio/albumart"),
                             albumId
                         )
-                        context.contentResolver.openAssetFileDescriptor(albumArtUri, "r")?.use {
-                            artworkUri = albumArtUri
-                        }
-                    } catch (e: Exception) {
-                        // Not readable
-                    }
-
-                    if (artworkUri == null && filePath.isNotEmpty()) {
-                        try {
-                            val retriever = android.media.MediaMetadataRetriever()
-                            retriever.setDataSource(filePath)
-                            val art = retriever.embeddedPicture
-                            retriever.release()
-                            if (art != null) {
-                                val artFile = File(context.cacheDir, "artworks/song_$id.jpg")
-                                if (!artFile.parentFile.exists()) artFile.parentFile.mkdirs()
-                                if (!artFile.exists() || artFile.length() == 0L) {
-                                    artFile.writeBytes(art)
-                                }
-                                artworkUri = Uri.fromFile(artFile)
-                            }
-                        } catch (e: Exception) {
-                            e.printStackTrace()
-                        }
-                    }
+                    } else null
 
                     val folderPath = if (filePath.isNotEmpty()) {
                         File(filePath).parent ?: "Root"
@@ -130,22 +110,24 @@ class MediaStoreScanner(private val context: Context) {
                         File(filePath).name
                     } else "$title.mp3"
 
-                    songs.add(
-                        Song(
+                    songEntities.add(
+                        SongEntity(
                             id = id,
                             title = title,
                             artist = artist,
                             album = album,
                             albumArtist = albumArtist,
                             duration = duration,
-                            contentUri = contentUri,
-                            artworkUri = artworkUri,
+                            contentUriString = contentUri.toString(),
+                            artworkUriString = artworkUri?.toString(),
                             trackNumber = track,
                             year = year,
                             fileName = fileName,
                             folderPath = folderPath,
                             dateAdded = dateAdded,
-                            fileSize = fileSize
+                            dateModified = dateModified,
+                            fileSize = fileSize,
+                            mimeType = "audio/*"
                         )
                     )
                 }
@@ -154,6 +136,6 @@ class MediaStoreScanner(private val context: Context) {
             e.printStackTrace()
         }
 
-        songs
+        songEntities
     }
 }

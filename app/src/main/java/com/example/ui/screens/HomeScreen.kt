@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,13 +23,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.res.imageResource
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import com.example.R
@@ -67,7 +84,16 @@ fun HomeScreen(
     onNavigateToCategory: (String) -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToSearch: () -> Unit = {},
+    onNavigateToTransfer: () -> Unit = {},
     onScanMusic: () -> Unit,
+    onStartTour: () -> Unit = {},
+    myStatusText: String = "Vibing with Audity 🎧",
+    onUpdateStatusText: (String) -> Unit = {},
+    statusItems: List<com.example.data.model.StatusItem> = emptyList(),
+    onAddStatusItem: (String, String?, Long?) -> Unit = { _, _, _ -> },
+    onDeleteStatusItem: (String) -> Unit = {},
+    onPlaySong: (Song) -> Unit = {},
+    vaultPin: String = "1234",
     modifier: Modifier = Modifier
 ) {
     var showAskAuditySheet by remember { mutableStateOf(false) }
@@ -97,7 +123,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -124,6 +150,16 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        IconButton(
+                            onClick = onNavigateToTransfer,
+                            modifier = Modifier.testTag("file_transfer_header_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwapHoriz,
+                                contentDescription = "Smartshare",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(
                             onClick = onScanMusic,
                             modifier = Modifier.testTag("rescan_header_button")
@@ -268,10 +304,10 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = greeting,
                                 style = MaterialTheme.typography.titleMedium,
@@ -341,6 +377,21 @@ fun HomeScreen(
                 // Discovery Carousel Banner
                 item {
                     val pagerState = rememberPagerState(pageCount = { 3 })
+
+                    // Continuous auto-scroll every 5 seconds
+                    LaunchedEffect(pagerState) {
+                        while (true) {
+                            kotlinx.coroutines.delay(5000L)
+                            if (!pagerState.isScrollInProgress) {
+                                val nextPage = (pagerState.currentPage + 1) % pagerState.pageCount
+                                pagerState.animateScrollToPage(
+                                    page = nextPage,
+                                    animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
+                                )
+                            }
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -622,6 +673,12 @@ fun HomeScreen(
         AudityStatsSheet(
             songs = recentlyAdded,
             recentlyPlayed = recentlyPlayed,
+            myStatusText = myStatusText,
+            onUpdateStatusText = onUpdateStatusText,
+            statusItems = statusItems,
+            onAddStatusItem = onAddStatusItem,
+            onDeleteStatusItem = onDeleteStatusItem,
+            onPlaySong = onPlaySong,
             onDismiss = { showStatsSheet = false }
         )
     }
@@ -629,6 +686,7 @@ fun HomeScreen(
     // Audity Vault Dialog
     if (showVaultDialog) {
         AudityVaultDialog(
+            currentVaultPin = vaultPin,
             onUnlocked = {
                 showVaultDialog = false
                 onNavigateToCategory("vault")
@@ -696,7 +754,7 @@ fun DiscoveryBannerCard(
             Column(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(0.75f),
+                    .fillMaxWidth(0.58f),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
@@ -717,12 +775,11 @@ fun DiscoveryBannerCard(
                 }
 
                 Surface(
-                    color = Color.White.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(20.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.4f))
+                    color = Color.White,
+                    shape = RoundedCornerShape(20.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -730,12 +787,12 @@ fun DiscoveryBannerCard(
                             text = actionLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color(0xFF1E0A2A)
                         )
                         Icon(
                             imageVector = Icons.Default.ArrowForward,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = Color(0xFF1E0A2A),
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -803,6 +860,15 @@ fun HomeSongCard(
     song: Song,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    var isError by remember(song.id, song.artworkUri, song.contentUri) { mutableStateOf(false) }
+    val artModel = remember(song.id, song.artworkUri, song.contentUri) {
+        ImageRequest.Builder(context)
+            .data(song.artworkUri ?: song.contentUri)
+            .crossfade(true)
+            .build()
+    }
+
     Card(
         modifier = Modifier
             .width(140.dp)
@@ -819,14 +885,18 @@ fun HomeSongCard(
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center
             ) {
-                if (song.artworkUri != null) {
+                if (!isError) {
                     AsyncImage(
-                        model = song.artworkUri,
+                        model = artModel,
                         contentDescription = song.title,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        onError = { isError = true },
+                        onSuccess = { isError = false }
                     )
-                } else {
+                }
+
+                if (isError) {
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,

@@ -37,7 +37,22 @@ fun VideoThumbnailContainer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var isError by remember { mutableStateOf(false) }
+    var isError by remember(contentUri, thumbnailUri) { mutableStateOf(false) }
+
+    val imageModel = remember(thumbnailUri, contentUri) {
+        val uriData = thumbnailUri?.takeIf { it.isNotBlank() }?.let {
+            try {
+                android.net.Uri.parse(it)
+            } catch (e: Exception) {
+                null
+            }
+        } ?: contentUri
+
+        ImageRequest.Builder(context)
+            .data(uriData)
+            .crossfade(true)
+            .build()
+    }
 
     Box(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -45,18 +60,16 @@ fun VideoThumbnailContainer(
     ) {
         if (!isError) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(thumbnailUri?.takeIf { it.isNotEmpty() } ?: contentUri)
-                    .crossfade(true)
-                    .build(),
+                model = imageModel,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 onError = { isError = true },
+                onSuccess = { isError = false },
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        if (isError || thumbnailUri.isNullOrEmpty()) {
+        if (isError) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

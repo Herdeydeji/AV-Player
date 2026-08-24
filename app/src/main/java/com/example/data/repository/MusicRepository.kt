@@ -3,22 +3,23 @@ package com.example.data.repository
 import android.app.PendingIntent
 import android.app.RecoverableSecurityException
 import android.content.Context
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import com.example.data.local.MusicDao
 import com.example.data.local.entities.FavoriteEntity
 import com.example.data.local.entities.PlaybackHistoryEntity
 import com.example.data.local.entities.PlaylistEntity
 import com.example.data.local.entities.PlaylistSongEntity
+import com.example.data.local.entities.SongEntity
 import com.example.data.mediastore.MediaStoreScanner
 import com.example.data.model.*
 import com.example.data.preferences.UserPreferencesRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class MusicRepository(
@@ -27,8 +28,9 @@ class MusicRepository(
     private val dao: MusicDao,
     val preferences: UserPreferencesRepository
 ) {
+    private val repositoryScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _rawSongs = MutableStateFlow<List<Song>>(emptyList())
-    private val _isScanning = MutableStateFlow(true)
+    private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     val favoriteIds: Flow<List<Long>> = dao.getAllFavoriteIds()
@@ -36,7 +38,7 @@ class MusicRepository(
 
     val sortOrder: Flow<SortOrder> = preferences.sortOrder
 
-    val songs: Flow<List<Song>> = combine(_rawSongs, favoriteIds, playedSongIds, sortOrder) { rawList, favIds, playedIds, sort ->
+    val allSongs: Flow<List<Song>> = combine(_rawSongs, favoriteIds, playedSongIds, sortOrder) { rawList, favIds, playedIds, sort ->
         val favSet = favIds.toSet()
         val playedSet = playedIds.toSet()
         val mappedList = rawList.map { song ->
@@ -52,6 +54,11 @@ class MusicRepository(
             SortOrder.RECENTLY_ADDED -> mappedList.sortedByDescending { it.dateAdded }
             SortOrder.DURATION -> mappedList.sortedByDescending { it.duration }
         }
+    }
+
+    val songs: Flow<List<Song>> = combine(allSongs, preferences.vaultSongIds) { songList, vaultIds ->
+        val vaultSet = vaultIds.toSet()
+        songList.filter { !vaultSet.contains(it.id.toString()) }
     }
 
     val favorites: Flow<List<Song>> = combine(songs, favoriteIds) { songList, favIds ->
@@ -128,11 +135,72 @@ class MusicRepository(
         historyList.mapNotNull { history -> songMap[history.songId] }
     }
 
+    init {
+        // 1. Immediately load cached songs from local Room database without blocking UI
+        repositoryScope.launch {
+            dao.getAllSongsFlow().collect { cachedList ->
+                if (cachedList.isNotEmpty() || _rawSongs.value.isEmpty()) {
+                    _rawSongs.value = cachedList.map { it.toSong() }
+                }
+            }
+        }
+
+        // 2. Register ContentObserver on MediaStore to auto-sync when music files are added/deleted
+        try {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                private var lastScanTime = 0L
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastScanTime > 1500) {
+                        lastScanTime = now
+                        repositoryScope.launch {
+                            scanMusic()
+                        }
+                    }
+                }
+            }
+            val collectionUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            } else {
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            }
+            context.contentResolver.registerContentObserver(collectionUri, true, observer)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
     suspend fun scanMusic() = withContext(Dispatchers.IO) {
         _isScanning.value = true
         try {
-            val foundSongs = scanner.scanAudioFiles()
-            _rawSongs.value = foundSongs
+            val scannedEntities = scanner.scanAudioFiles()
+            val existingCached = dao.getAllSongs().associateBy { it.id }
+
+            // Determine new or updated songs
+            val toUpsert = mutableListOf<SongEntity>()
+            for (scanned in scannedEntities) {
+                val existing = existingCached[scanned.id]
+                if (existing == null || existing.dateModified != scanned.dateModified || existing.duration != scanned.duration) {
+                    toUpsert.add(scanned)
+                }
+            }
+
+            // Determine removed songs
+            val scannedIds = scannedEntities.map { it.id }.toSet()
+            val toDeleteIds = existingCached.keys.filter { !scannedIds.contains(it) }
+
+            if (toUpsert.isNotEmpty()) {
+                dao.insertSongs(toUpsert)
+            }
+            if (toDeleteIds.isNotEmpty()) {
+                dao.deleteSongs(toDeleteIds)
+            }
+
+            if (scannedEntities.isEmpty() && existingCached.isNotEmpty()) {
+                dao.clearSongs()
+            }
+
+            _rawSongs.value = scannedEntities.map { it.toSong() }
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {
@@ -217,6 +285,7 @@ class MusicRepository(
         }
 
         if (pendingIntent == null) {
+            dao.deleteSong(song.id)
             dao.removeFavorite(song.id)
             dao.removeSongFromAllPlaylists(song.id)
             _rawSongs.value = _rawSongs.value.filterNot { it.id == song.id }
@@ -226,6 +295,7 @@ class MusicRepository(
     }
 
     suspend fun confirmDeleteSong(song: Song) = withContext(Dispatchers.IO) {
+        dao.deleteSong(song.id)
         dao.removeFavorite(song.id)
         dao.removeSongFromAllPlaylists(song.id)
         _rawSongs.value = _rawSongs.value.filterNot { it.id == song.id }

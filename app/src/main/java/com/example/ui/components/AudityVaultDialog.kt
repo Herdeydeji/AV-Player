@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun AudityVaultDialog(
+    currentVaultPin: String = "1234",
     onUnlocked: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -29,14 +30,12 @@ fun AudityVaultDialog(
     var isPinVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val defaultPin = "1234" // Default vault PIN for local offline vault
-
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             Button(
                 onClick = {
-                    if (pin == defaultPin) {
+                    if (pin == currentVaultPin) {
                         onUnlocked()
                     } else {
                         errorMessage = "Incorrect PIN. Default PIN is 1234."

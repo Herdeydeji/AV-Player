@@ -47,6 +47,8 @@ class MusicPlaybackService : MediaSessionService() {
             ): AudioSink? {
                 return DefaultAudioSink.Builder(context)
                     .setAudioProcessors(arrayOf(audioEffectsManager.audityAudioProcessor))
+                    .setEnableFloatOutput(true)
+                    .setEnableAudioTrackPlaybackParams(true)
                     .build()
             }
         }

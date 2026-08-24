@@ -103,28 +103,26 @@ fun SplashScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(108.dp)
+                    .size(112.dp)
                     .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .border(
                         width = 2.dp,
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
                             )
                         ),
                         shape = RoundedCornerShape(28.dp)
-                    )
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_wav_logo),
                     contentDescription = "Audity Logo",
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp)
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 

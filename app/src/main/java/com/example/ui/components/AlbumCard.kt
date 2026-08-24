@@ -7,16 +7,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.Album
 
 @Composable
@@ -25,6 +27,17 @@ fun AlbumCard(
     onAlbumClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var isError by remember(album.id, album.artworkUri) { mutableStateOf(false) }
+
+    val artModel = remember(album.id, album.artworkUri, album.songs) {
+        val target = album.artworkUri ?: album.songs.firstOrNull()?.let { it.artworkUri ?: it.contentUri }
+        ImageRequest.Builder(context)
+            .data(target)
+            .crossfade(true)
+            .build()
+    }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -46,14 +59,18 @@ fun AlbumCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (album.artworkUri != null) {
+                if (!isError) {
                     AsyncImage(
-                        model = album.artworkUri,
+                        model = artModel,
                         contentDescription = "Artwork for ${album.name}",
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        onError = { isError = true },
+                        onSuccess = { isError = false }
                     )
-                } else {
+                }
+
+                if (isError) {
                     Icon(
                         imageVector = Icons.Default.Album,
                         contentDescription = null,

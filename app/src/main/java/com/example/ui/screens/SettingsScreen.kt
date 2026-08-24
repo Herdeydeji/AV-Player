@@ -52,6 +52,7 @@ fun SettingsScreen(
     onPreampGainChange: (Float) -> Unit,
     onEqBandsChange: (List<Float>) -> Unit,
     onResetAudioSettings: () -> Unit,
+    onReplayOnboarding: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -88,6 +89,41 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Interactive Onboarding App Tour Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Interactive First-Run Tour",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Replay the interactive guided feature tour to explore high-res audio, synced lyrics, and gesture navigation.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = onReplayOnboarding,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_start_tour_button")
+                    ) {
+                        Icon(imageVector = Icons.Default.Explore, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Start Interactive App Tour")
+                    }
+                }
+            }
+
             // Library & Scanning Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -633,7 +669,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Version 1.0.0 (Native Android Build)",
+                        text = "Version 1.152 (Native Android Build)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

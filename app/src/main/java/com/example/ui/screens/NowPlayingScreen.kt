@@ -9,7 +9,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,14 +22,20 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.model.Lyrics
+import com.example.data.model.LyricsState
 import com.example.data.model.RepeatMode
 import com.example.data.model.Song
+import com.example.ui.components.ManualLyricsSearchDialog
 import com.example.ui.components.formatDuration
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +47,8 @@ fun NowPlayingScreen(
     shuffleModeEnabled: Boolean,
     repeatMode: RepeatMode,
     queue: List<Song>,
+    lyricsState: LyricsState = LyricsState.Idle,
+    activeLyricLineIndex: Int = -1,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -48,11 +59,37 @@ fun NowPlayingScreen(
     onToggleFavorite: (Song) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     onClearQueue: () -> Unit,
+    onDownloadLyrics: (Lyrics) -> Unit = {},
+    onRemoveDownloadedLyrics: (Lyrics) -> Unit = {},
+    onRefreshLyrics: () -> Unit = {},
+    onSearchLyricsManually: (title: String, artist: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    if (song == null) return
+
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showLyricsSheet by remember { mutableStateOf(false) }
+    var showManualSearchDialog by remember { mutableStateOf(false) }
+    var isLyricsModeView by remember { mutableStateOf(false) }
     var isSeeking by remember { mutableStateOf(false) }
     var sliderValue by remember { mutableFloatStateOf(0f) }
+
+    val currentTrackIndex = remember(song.id, queue) { queue.indexOfFirst { it.id == song.id } }
+    val trackPositionText = if (currentTrackIndex >= 0 && queue.isNotEmpty()) {
+        "${currentTrackIndex + 1}/${queue.size}"
+    } else {
+        "NOW PLAYING"
+    }
+    val albumText = song.album.ifBlank { "Unknown Album" }
+
+    val inlineLyricsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    LaunchedEffect(activeLyricLineIndex, isLyricsModeView) {
+        if (isLyricsModeView && activeLyricLineIndex >= 0 && !inlineLyricsListState.isScrollInProgress) {
+            val targetIndex = (activeLyricLineIndex - 2).coerceAtLeast(0)
+            inlineLyricsListState.animateScrollToItem(targetIndex)
+        }
+    }
 
     LaunchedEffect(playbackPosition, duration) {
         if (!isSeeking) {
@@ -60,7 +97,14 @@ fun NowPlayingScreen(
         }
     }
 
-    if (song == null) return
+    val context = LocalContext.current
+    var isArtworkError by remember(song.id, song.artworkUri, song.contentUri) { mutableStateOf(false) }
+    val artModel = remember(song.id, song.artworkUri, song.contentUri) {
+        ImageRequest.Builder(context)
+            .data(song.artworkUri ?: song.contentUri)
+            .crossfade(true)
+            .build()
+    }
 
     Box(
         modifier = modifier
@@ -106,60 +150,186 @@ fun NowPlayingScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "NOW PLAYING",
+                        text = trackPositionText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
                     Text(
-                        text = "High-Res Audio",
+                        text = albumText,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                IconButton(onClick = { showQueueSheet = true }) {
-                    Icon(
-                        imageVector = Icons.Default.QueueMusic,
-                        contentDescription = "Queue",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            isLyricsModeView = !isLyricsModeView
+                            if (isLyricsModeView && (lyricsState is LyricsState.Idle || lyricsState is LyricsState.Error)) {
+                                onRefreshLyrics()
+                            }
+                        },
+                        modifier = Modifier.testTag("now_playing_lyrics_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lyrics,
+                            contentDescription = "Lyrics",
+                            tint = if (isLyricsModeView) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { showQueueSheet = true },
+                        modifier = Modifier.testTag("now_playing_queue_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QueueMusic,
+                            contentDescription = "Queue",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Album Artwork Container
+            // Center Artwork or Lyrics Container
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .shadow(elevation = 24.dp, shape = RoundedCornerShape(24.dp))
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (song.artworkUri != null) {
-                    AsyncImage(
-                        model = song.artworkUri,
-                        contentDescription = "Artwork for ${song.title}",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+                if (isLyricsModeView) {
+                    // Lyrical container is borderless at top and sides, blending seamlessly into player interface background
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Transparent)
+                    ) {
+                        when (lyricsState) {
+                            is LyricsState.AvailableOnline -> {
+                                LyricsLinesList(
+                                    lines = lyricsState.lines,
+                                    isSynced = lyricsState.isSynced,
+                                    activeLineIndex = activeLyricLineIndex,
+                                    listState = inlineLyricsListState,
+                                    provider = lyricsState.lyrics.provider,
+                                    onSeekTo = onSeekTo
+                                )
+                            }
+                            is LyricsState.Downloaded -> {
+                                LyricsLinesList(
+                                    lines = lyricsState.lines,
+                                    isSynced = lyricsState.isSynced,
+                                    activeLineIndex = activeLyricLineIndex,
+                                    listState = inlineLyricsListState,
+                                    provider = lyricsState.lyrics.provider,
+                                    onSeekTo = onSeekTo
+                                )
+                            }
+                            is LyricsState.Loading -> {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.align(Alignment.Center)
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Text(
+                                        text = lyricsState.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            else -> {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Text(
+                                        text = "Lyrics Not Found",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (lyricsState is LyricsState.NotFound) lyricsState.message else "Lyrics not found for this song automatically.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Button(
+                                        onClick = { showManualSearchDialog = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.testTag("inline_search_lyrics_manually_button")
+                                    ) {
+                                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Search & Download Manually")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(96.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .shadow(elevation = 24.dp, shape = RoundedCornerShape(24.dp))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                shape = RoundedCornerShape(24.dp)
+                            )
+                            .clickable { isLyricsModeView = true }
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!isArtworkError) {
+                            AsyncImage(
+                                model = artModel,
+                                contentDescription = "Artwork for ${song.title}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                                onError = { isArtworkError = true },
+                                onSuccess = { isArtworkError = false }
+                            )
+                        }
+
+                        if (isArtworkError) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(96.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -190,16 +360,37 @@ fun NowPlayingScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = { onToggleFavorite(song) },
-                    modifier = Modifier.testTag("now_playing_favorite_button")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp)
-                    )
+                    IconButton(
+                        onClick = { onToggleFavorite(song) },
+                        modifier = Modifier.testTag("now_playing_favorite_button")
+                    ) {
+                        Icon(
+                            imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (song.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+
+                    if (lyricsState is LyricsState.AvailableOnline) {
+                        IconButton(
+                            onClick = { onDownloadLyrics(lyricsState.lyrics) },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("now_playing_download_lyrics_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudDownload,
+                                contentDescription = "Save Lyrics Offline",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -212,6 +403,32 @@ fun NowPlayingScreen(
             ) {
                 QualityBadge(text = "LOSSLESS")
                 QualityBadge(text = "96kHz/24bit")
+                when (lyricsState) {
+                    is LyricsState.Downloaded -> {
+                        QualityBadge(
+                            text = "LYRICS (OFFLINE)",
+                            isHighlighted = isLyricsModeView,
+                            onClick = { isLyricsModeView = !isLyricsModeView }
+                        )
+                    }
+                    is LyricsState.AvailableOnline -> {
+                        QualityBadge(
+                            text = if (lyricsState.isSynced) "SYNCED LYRICS" else "LYRICS",
+                            isHighlighted = isLyricsModeView,
+                            onClick = { isLyricsModeView = !isLyricsModeView }
+                        )
+                    }
+                    else -> {
+                        QualityBadge(
+                            text = "FETCH LYRICS",
+                            isHighlighted = false,
+                            onClick = {
+                                onRefreshLyrics()
+                                isLyricsModeView = true
+                            }
+                        )
+                    }
+                }
             }
 
             // Seek Bar Slider
@@ -375,23 +592,56 @@ fun NowPlayingScreen(
             onFavoriteToggle = onToggleFavorite
         )
     }
+
+    if (showLyricsSheet) {
+        LyricsBottomSheet(
+            song = song,
+            lyricsState = lyricsState,
+            activeLineIndex = activeLyricLineIndex,
+            playbackPosition = playbackPosition,
+            onDismiss = { showLyricsSheet = false },
+            onSeekTo = onSeekTo,
+            onDownloadLyrics = onDownloadLyrics,
+            onRemoveDownloadedLyrics = onRemoveDownloadedLyrics,
+            onRefreshLyrics = onRefreshLyrics,
+            onSearchLyricsManually = onSearchLyricsManually
+        )
+    }
+
+    if (showManualSearchDialog) {
+        ManualLyricsSearchDialog(
+            initialTitle = song.title,
+            initialArtist = song.artist,
+            onDismiss = { showManualSearchDialog = false },
+            onSearch = { title, artist ->
+                onSearchLyricsManually(title, artist)
+            }
+        )
+    }
 }
 
 @Composable
-fun QualityBadge(text: String) {
+fun QualityBadge(
+    text: String,
+    isHighlighted: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
     Surface(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
         shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (isHighlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (isHighlighted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }

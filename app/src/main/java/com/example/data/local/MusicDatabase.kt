@@ -8,6 +8,8 @@ import com.example.data.local.entities.*
 
 @Database(
     entities = [
+        SongEntity::class,
+        VideoEntity::class,
         FavoriteEntity::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
@@ -16,14 +18,16 @@ import com.example.data.local.entities.*
         VideoResumeEntity::class,
         VideoFavoriteEntity::class,
         VideoPlaylistEntity::class,
-        VideoPlaylistVideoEntity::class
+        VideoPlaylistVideoEntity::class,
+        LyricsEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class MusicDatabase : RoomDatabase() {
     abstract fun musicDao(): MusicDao
     abstract fun videoDao(): VideoDao
+    abstract fun lyricsDao(): LyricsDao
 
     companion object {
         @Volatile

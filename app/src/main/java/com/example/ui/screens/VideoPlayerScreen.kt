@@ -14,8 +14,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlin.OptIn
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -91,6 +93,7 @@ fun VideoPlayerScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val coroutineScope = rememberCoroutineScope()
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -169,8 +172,33 @@ fun VideoPlayerScreen(
     var gestureOverlayText by remember { mutableStateOf("") }
     var gestureOverlayIcon by remember { mutableStateOf<androidx.compose.ui.graphics.vector.ImageVector?>(null) }
 
+    // Scoped Video Brightness Controller Lifecycle Management
+    val brightnessController = videoViewModel.brightnessController
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    DisposableEffect(activity, lifecycleOwner) {
+        brightnessController.attach(activity)
+
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    brightnessController.reapplyIfActive(activity)
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    brightnessController.restore(activity)
+                }
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            brightnessController.detach(activity)
+        }
+    }
+
     // Edge sliders/gauges
-    var brightnessLevel by remember { mutableFloatStateOf(0.5f) }
     var volumePercent by remember { mutableIntStateOf(50) }
     var isLeftSideOverlay by remember { mutableStateOf(false) }
 
@@ -234,7 +262,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    val activity = remember(context) { context.findActivity() }
     var isLandscape by remember {
         mutableStateOf(
             activity?.resources?.configuration?.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -436,6 +463,7 @@ fun VideoPlayerScreen(
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             }
+            brightnessController.detach(activity)
             if (currentPosition < (duration * 0.90f)) {
                 videoViewModel.saveResumePosition(currentVideo.id, exoPlayer.currentPosition, exoPlayer.duration)
             } else {
@@ -497,6 +525,9 @@ fun VideoPlayerScreen(
                         player = exoPlayer
                         useController = false
                         resizeMode = aspectMode.resizeMode
+                        subtitleView?.apply {
+                            setBottomPaddingFraction(0.08f)
+                        }
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -633,13 +664,8 @@ fun VideoPlayerScreen(
                                         if (isBrightnessGestureEnabled) {
                                             val act = context.findActivity()
                                             if (act != null) {
-                                                val window = act.window
-                                                val lp = window.attributes
-                                                val currentBrightness = if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness
-                                                val newBrightness = (currentBrightness - (dragAmount.y / (size.height * 0.75f))).coerceIn(0.01f, 1.0f)
-                                                lp.screenBrightness = newBrightness
-                                                window.attributes = lp
-                                                brightnessLevel = newBrightness
+                                                val delta = -dragAmount.y / (size.height * 0.75f)
+                                                val newBrightness = brightnessController.adjustVideoBrightness(act, delta)
                                                 gestureOverlayText = "Brightness: ${(newBrightness * 100).toInt()}%"
                                                 gestureOverlayIcon = Icons.Default.Brightness6
                                             }
@@ -742,11 +768,11 @@ fun VideoPlayerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .fillMaxHeight(brightnessLevel)
+                                .fillMaxHeight(brightnessController.state.currentVideoBrightness)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
-                    Text("${(brightnessLevel * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Text("${(brightnessController.state.currentVideoBrightness * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
             }
         }
@@ -900,10 +926,19 @@ fun VideoPlayerScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(
-                            horizontal = if (isLandscape) 20.dp else 16.dp,
-                            vertical = if (isLandscape) 4.dp else 12.dp
+                        .then(
+                            if (isLandscape) {
+                                Modifier.padding(
+                                    start = 24.dp,
+                                    end = 24.dp,
+                                    top = 4.dp,
+                                    bottom = 2.dp
+                                )
+                            } else {
+                                Modifier
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            }
                         )
                 ) {
                     // Row 1: ← Video Title & Top Actions
@@ -1304,44 +1339,12 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // Row 4. Slimmer Video Seek Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = formatDuration(currentPosition),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-
-                        Slider(
-                            value = if (duration > 0) (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f,
-                            onValueChange = { percent ->
-                                val targetMs = (percent * duration).toLong()
-                                exoPlayer.seekTo(targetMs)
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.35f)
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(24.dp)
-                        )
-
-                        Text(
-                            text = formatDuration(duration),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                    // Row 4. Ultra-Slim Precision Video Seek Bar
+                    AudityVideoSeekBar(
+                        currentPositionMs = currentPosition,
+                        durationMs = duration,
+                        onSeek = { targetMs -> exoPlayer.seekTo(targetMs) }
+                    )
                 }
             }
         }
@@ -2168,6 +2171,127 @@ fun VideoPlayerScreen(
         VideoDetailsBottomSheet(
             video = currentVideo,
             onDismiss = { showDetailsSheet = false }
+        )
+    }
+}
+
+@Composable
+fun AudityVideoSeekBar(
+    currentPositionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val currentFraction = remember(currentPositionMs, durationMs, isDragging, dragFraction) {
+        if (isDragging) {
+            dragFraction
+        } else if (durationMs > 0) {
+            (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    }
+
+    val displayPosition = if (isDragging) (dragFraction * durationMs).toLong() else currentPositionMs
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = formatDuration(displayPosition),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
+
+        // Custom Slim Scrub Track (3dp visual height with generous 36dp touch target)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(36.dp)
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        if (durationMs > 0 && size.width > 0) {
+                            val fraction = (offset.x / size.width).coerceIn(0f, 1f)
+                            val targetMs = (fraction * durationMs).toLong()
+                            onSeek(targetMs)
+                        }
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            if (size.width > 0) {
+                                dragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                            }
+                        },
+                        onDragEnd = {
+                            if (durationMs > 0) {
+                                val targetMs = (dragFraction * durationMs).toLong()
+                                onSeek(targetMs)
+                            }
+                            isDragging = false
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            if (size.width > 0) {
+                                dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                            }
+                        }
+                    )
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            // Background Inactive Track (2.5dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+
+            // Active Track (3dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(currentFraction)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+
+            // Scrubbing Thumb
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(currentFraction)
+                    .wrapContentWidth(Alignment.End)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(if (isDragging) 14.dp else 9.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .border(1.5.dp, Color.White, CircleShape)
+                )
+            }
+        }
+
+        Text(
+            text = formatDuration(durationMs),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White
         )
     }
 }
