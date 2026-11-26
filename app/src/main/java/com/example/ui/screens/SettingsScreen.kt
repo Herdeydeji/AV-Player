@@ -1,145 +1,168 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.Song
 import com.example.data.model.SortOrder
+import com.example.data.model.StatusItem
 import com.example.data.model.ThemeMode
+import com.example.ui.components.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     themeMode: ThemeMode,
     sortOrder: SortOrder,
     isScanning: Boolean,
+    audioEnhancementEnabled: Boolean,
+    equalizerPreset: String,
+    songs: List<Song>,
+    recentlyPlayed: List<Song>,
+    myStatusText: String,
+    statusItems: List<StatusItem>,
+    vaultPin: String,
     onThemeModeChange: (ThemeMode) -> Unit,
     onSortOrderChange: (SortOrder) -> Unit,
     onRescanMusic: () -> Unit,
     onNavigateBack: () -> Unit,
-
-    // Audio DSP Parameters
-    audioEnhancementEnabled: Boolean,
-    enhancementStrength: String,
-    equalizerPreset: String,
-    bassBoostEnabled: Boolean,
-    vocalClarityEnabled: Boolean,
-    loudnessEnabled: Boolean,
-    stereoBalance: Float,
-    monoEnabled: Boolean,
-    preampGain: Float,
-    eqBands: List<Float>,
-    onAudioEnhancementEnabledChange: (Boolean) -> Unit,
-    onEnhancementStrengthChange: (String) -> Unit,
-    onEqualizerPresetChange: (String) -> Unit,
-    onBassBoostEnabledChange: (Boolean) -> Unit,
-    onVocalClarityEnabledChange: (Boolean) -> Unit,
-    onLoudnessEnabledChange: (Boolean) -> Unit,
-    onStereoBalanceChange: (Float) -> Unit,
-    onMonoEnabledChange: (Boolean) -> Unit,
-    onPreampGainChange: (Float) -> Unit,
-    onEqBandsChange: (List<Float>) -> Unit,
-    onResetAudioSettings: () -> Unit,
-    onReplayOnboarding: () -> Unit = {},
+    onOpenSoundEngine: () -> Unit,
+    onOpenSmartshare: () -> Unit,
+    onOpenVault: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onUpdateStatusText: (String) -> Unit,
+    onAddStatusItem: (String, String?, Long?) -> Unit,
+    onDeleteStatusItem: (String) -> Unit,
+    onPlaySong: (Song) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        modifier = modifier.testTag("settings_screen"),
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+    var showStatsSheet by remember { mutableStateOf(false) }
+    var showVaultDialog by remember { mutableStateOf(false) }
+
+    val activeDspSummary = remember(audioEnhancementEnabled, equalizerPreset) {
+        if (!audioEnhancementEnabled) {
+            "Bypassed (Original)"
+        } else {
+            when (equalizerPreset) {
+                "STUDIO_PUNCH", "TIKTOK_PUNCH" -> "Studio Punch Active"
+                "AV_ENHANCED" -> "Audity Master Active"
+                "BASS" -> "Deep Bass Active"
+                "VOCAL" -> "Vocal Clarity Active"
+                "LOUD" -> "Club Loud Active"
+                "CRISP" -> "Crisp Air Active"
+                else -> "Custom DSP Active"
             }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Interactive Onboarding App Tour Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Interactive First-Run Tour",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Replay the interactive guided feature tour to explore high-res audio, synced lyrics, and gesture navigation.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+    }
 
-                    Button(
-                        onClick = onReplayOnboarding,
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_start_tour_button")
-                    ) {
-                        Icon(imageVector = Icons.Default.Explore, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Start Interactive App Tour")
+    AudityCanvasBackdrop(modifier = modifier.testTag("settings_screen")) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.statusBars,
+            topBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AudityGlassIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("studio_back_button")
+                    )
+                    Column {
+                        Text(
+                            text = "STUDIO HUB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Studio & Preferences",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             }
-
-            // Library & Scanning Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Library Management",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                // Consolidated Studio Tools Group
+                AudityInsetGroup(title = "Studio Tools") {
+                    StudioHubRow(
+                        icon = Icons.Default.GraphicEq,
+                        title = "Sound Engine",
+                        subtitle = activeDspSummary,
+                        onClick = onOpenSoundEngine,
+                        testTag = "studio_sound_engine_row"
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    AudityInsetDivider(startPadding = 64.dp)
+                    StudioHubRow(
+                        icon = Icons.Default.SwapHoriz,
+                        title = "Smartshare P2P",
+                        subtitle = "Offline Wi-Fi Direct media transfer",
+                        onClick = onOpenSmartshare,
+                        testTag = "studio_smartshare_row"
+                    )
+                    AudityInsetDivider(startPadding = 64.dp)
+                    StudioHubRow(
+                        icon = Icons.Default.Lock,
+                        title = "Private Vault",
+                        subtitle = "PIN-locked audio and video files",
+                        onClick = { showVaultDialog = true },
+                        testTag = "studio_vault_row"
+                    )
+                    AudityInsetDivider(startPadding = 64.dp)
+                    StudioHubRow(
+                        icon = Icons.Default.BarChart,
+                        title = "Listening Insights",
+                        subtitle = "Playback history and session log",
+                        onClick = { showStatsSheet = true },
+                        testTag = "studio_insights_row"
+                    )
+                }
 
+                // Media Library & Guide Group
+                AudityInsetGroup(title = "Media Library") {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -147,546 +170,266 @@ fun SettingsScreen(
                             Text(
                                 text = "Scan Device Storage",
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isScanning) "Scanning local audio files..." else "Refresh songs, albums & folders",
+                                text = if (isScanning) "Indexing local audio & video..." else "Refresh tracks, albums, and clips",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        val scanInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = onRescanMusic,
                             enabled = !isScanning,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.testTag("settings_rescan_button")
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .height(40.dp)
+                                .iosSpringPress(enabled = !isScanning, interactionSource = scanInteraction)
+                                .testTag("settings_rescan_button")
                         ) {
                             if (isScanning) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(16.dp),
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     strokeWidth = 2.dp
                                 )
                             } else {
-                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Scan Now")
+                                Text("Scan", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
+
+                    AudityInsetDivider(startPadding = 64.dp)
+
+                    StudioHubRow(
+                        icon = Icons.Default.Explore,
+                        title = "App Walkthrough",
+                        subtitle = "Replay welcome overview",
+                        onClick = onReplayOnboarding,
+                        testTag = "settings_open_onboarding_button"
+                    )
                 }
-            }
 
-            // Audio Enhancement & DSP Suite Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (audioEnhancementEnabled) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    // Header section
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "AV Enhanced Audio Profile",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Switch(
-                            checked = audioEnhancementEnabled,
-                            onCheckedChange = onAudioEnhancementEnabledChange,
-                            modifier = Modifier.testTag("audio_enhancement_switch")
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Real-time DSP suite providing loud, clear, detailed sound engineered for mobile speakers, earphones, and Bluetooth devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // A/B Listening Test Segment
-                    Text(
-                        text = "A/B Listening Test",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onAudioEnhancementEnabledChange(false) },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (!audioEnhancementEnabled) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                }
-                            ),
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                "Original",
-                                color = if (!audioEnhancementEnabled) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                        Button(
-                            onClick = { onAudioEnhancementEnabledChange(true) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (audioEnhancementEnabled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                }
-                            ),
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                "AV Enhanced",
-                                color = if (audioEnhancementEnabled) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                    }
-
-                    if (audioEnhancementEnabled) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Strength Selector
-                        Text(
-                            text = "Enhancement Strength",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("LOW", "MEDIUM", "HIGH").forEach { level ->
-                                FilterChip(
-                                    selected = enhancementStrength == level,
-                                    onClick = { onEnhancementStrengthChange(level) },
-                                    label = {
-                                        Text(
-                                            level,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Equalizer Presets Chips
-                        Text(
-                            text = "Equalizer Presets",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val presets = listOf("AV_ENHANCED", "ORIGINAL", "BASS", "VOCAL", "LOUD", "CRISP", "FLAT", "CUSTOM")
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            presets.forEach { preset ->
-                                FilterChip(
-                                    selected = equalizerPreset == preset,
-                                    onClick = { onEqualizerPresetChange(preset) },
-                                    label = { Text(preset.replace("_", " "), maxLines = 1) }
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // 9-Band Graphic Equalizer
-                        Text(
-                            text = "9-Band Graphic Equalizer",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val frequencies = listOf("60 Hz", "120 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz")
-                        frequencies.forEachIndexed { index, freq ->
-                            val currentBandValue = eqBands.getOrNull(index) ?: 0f
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = freq,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.width(64.dp)
-                                )
-                                Slider(
-                                    value = currentBandValue,
-                                    onValueChange = { newValue ->
-                                        val mutableBands = eqBands.toMutableList()
-                                        mutableBands[index] = newValue
-                                        onEqBandsChange(mutableBands)
-                                        if (equalizerPreset != "CUSTOM") {
-                                            onEqualizerPresetChange("CUSTOM")
-                                        }
-                                    },
-                                    valueRange = -12f..12f,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = String.format("%s%.1f dB", if (currentBandValue >= 0f) "+" else "", currentBandValue),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.width(56.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Special DSP Toggle Cards
-                        Text(
-                            text = "Special Effects Processing",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Bass Boost
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Dynamic Bass Punch", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Fills lower sub-bass registers dynamically", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = bassBoostEnabled, onCheckedChange = onBassBoostEnabledChange)
-                        }
-
-                        // Vocal Clarity
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Vocal Clarity Optimizer", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Slight mid-range presence lift for crisp voices", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = vocalClarityEnabled, onCheckedChange = onVocalClarityEnabledChange)
-                        }
-
-                        // Loudness Optimizer
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Smart Loudness Enhancer", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Controlled digital loudness compression", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = loudnessEnabled, onCheckedChange = onLoudnessEnabledChange)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Hardware Balance & Control (Preamp, Balance, Mono)
-                    Text(
-                        text = "Hardware & Output Controls",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Preamp Gain Slider
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.width(96.dp)) {
-                            Text("Preamp", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Gain head", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Slider(
-                            value = preampGain,
-                            onValueChange = onPreampGainChange,
-                            valueRange = -12f..12f,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = String.format("%s%.1f dB", if (preampGain >= 0f) "+" else "", preampGain),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(56.dp)
-                        )
-                    }
-
-                    // Stereo Balance Slider
-                    Row(
+                // Appearance Inset Group
+                AudityInsetGroup(title = "Appearance") {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(modifier = Modifier.width(96.dp)) {
-                            Text("Balance", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("L vs R", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Slider(
-                            value = stereoBalance,
-                            onValueChange = onStereoBalanceChange,
-                            valueRange = -1f..1f,
-                            modifier = Modifier.weight(1f)
-                        )
                         Text(
-                            text = when {
-                                stereoBalance < -0.1f -> "Left"
-                                stereoBalance > 0.1f -> "Right"
-                                else -> "Center"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(56.dp)
+                            text = "Theme",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        AuditySegmentedControl(
+                            options = ThemeMode.entries.map { it.displayName },
+                            selectedIndex = ThemeMode.entries.indexOf(themeMode).coerceAtLeast(0),
+                            onSelect = { idx -> onThemeModeChange(ThemeMode.entries[idx]) }
                         )
                     }
-
-                    // Mono Playback Toggle
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Mono Output", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Mix left/right channels for single speaker use", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = monoEnabled, onCheckedChange = onMonoEnabledChange)
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Reset Button
-                    TextButton(
-                        onClick = onResetAudioSettings,
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Icon(imageVector = Icons.Default.SettingsBackupRestore, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset Audio Settings")
-                    }
                 }
-            }
 
-            // Appearance & Themes Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Appearance",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Theme Preference",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { onThemeModeChange(mode) },
-                                label = { Text(mode.displayName) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Sorting Defaults Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Default Sorting",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    SortOrder.entries.forEach { order ->
+                // Default Sorting Inset Group
+                AudityInsetGroup(title = "Default Sorting") {
+                    SortOrder.entries.forEachIndexed { index, order ->
+                        val isSelected = sortOrder == order
+                        val rowInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                                .heightIn(min = 50.dp)
+                                .iosSpringPress(pressedScale = 0.985f, interactionSource = rowInteraction)
+                                .clickable(
+                                    interactionSource = rowInteraction,
+                                    indication = ripple(bounded = true)
+                                ) { onSortOrderChange(order) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(order.displayName, style = MaterialTheme.typography.bodyMedium)
-                            RadioButton(
-                                selected = sortOrder == order,
-                                onClick = { onSortOrderChange(order) }
+                            Text(
+                                text = order.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (index < SortOrder.entries.lastIndex) {
+                            AudityInsetDivider()
                         }
                     }
                 }
-            }
 
-            // Privacy & Architecture Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                // Standalone Brand Footer with Geometric Emblem
+                AudityGlassSurface(
+                    shape = RoundedCornerShape(24.dp),
+                    tintAlpha = 0.76f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp, horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFF0E1014),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            shadowElevation = 10.dp,
+                            modifier = Modifier.size(62.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_audity_emblem),
+                                contentDescription = "Audity Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Privacy First Design",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "Audity",
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Version 1.152",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        AudityInsetDivider(startPadding = 32.dp)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Created by Adedeji Adebeso",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Audity operates 100% offline on your device. Audio files, playback statistics, favorites, and playlists are processed locally without cloud server communication or analytics tracking.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f)
-                    )
                 }
-            }
 
-            // About & Footer Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.GraphicEq,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Audity",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Version 1.152 (Native Android Build)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 32.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Created by Adedeji Adebeso",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
+    }
+
+    if (showStatsSheet) {
+        AudityStatsSheet(
+            songs = songs,
+            recentlyPlayed = recentlyPlayed,
+            myStatusText = myStatusText,
+            onUpdateStatusText = onUpdateStatusText,
+            statusItems = statusItems,
+            onAddStatusItem = onAddStatusItem,
+            onDeleteStatusItem = onDeleteStatusItem,
+            onPlaySong = onPlaySong,
+            onDismiss = { showStatsSheet = false }
+        )
+    }
+
+    if (showVaultDialog) {
+        AudityVaultDialog(
+            currentVaultPin = vaultPin,
+            onUnlocked = {
+                showVaultDialog = false
+                onOpenVault()
+            },
+            onDismiss = { showVaultDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun StudioHubRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val rowInteraction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .iosSpringPress(pressedScale = 0.985f, interactionSource = rowInteraction)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = ripple(bounded = true),
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

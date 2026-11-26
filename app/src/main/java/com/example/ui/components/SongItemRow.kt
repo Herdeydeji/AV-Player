@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,14 +58,14 @@ fun SongItemRow(
             .build()
     }
 
-    Surface(
+    AudityGlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onSongClick() }
             .testTag("song_item_${song.id}"),
-        color = if (isCurrentSong) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
-        tonalElevation = if (isCurrentSong) 2.dp else 0.dp
+        onClick = onSongClick,
+        shape = RoundedCornerShape(16.dp),
+        accentHighlight = isCurrentSong,
+        tintAlpha = if (isCurrentSong) 0.84f else 0.68f
     ) {
         Row(
             modifier = Modifier

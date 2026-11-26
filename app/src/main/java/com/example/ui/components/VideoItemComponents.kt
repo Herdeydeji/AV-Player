@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -124,13 +125,11 @@ fun VideoItemCard(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onVideoClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    AudityGlassSurface(
+        onClick = onVideoClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        tintAlpha = 0.72f
     ) {
         Column {
             Box(
@@ -298,12 +297,11 @@ fun VideoItemRow(
     var showPlaylistDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onVideoClick() },
-        color = Color.Transparent
+    AudityGlassSurface(
+        onClick = onVideoClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        tintAlpha = 0.68f
     ) {
         Row(
             modifier = Modifier
@@ -463,12 +461,11 @@ fun VideoFolderCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    AudityGlassSurface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        tintAlpha = 0.72f
     ) {
         Row(
             modifier = Modifier
@@ -525,12 +522,11 @@ fun VideoProgressCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    Card(
-        modifier = modifier
-            .width(220.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onVideoClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+    AudityGlassSurface(
+        onClick = onVideoClick,
+        modifier = modifier.width(220.dp),
+        shape = RoundedCornerShape(18.dp),
+        tintAlpha = 0.72f
     ) {
         Column {
             Box(
@@ -692,7 +688,10 @@ fun VideoDetailsBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { AuditySheetGrabber() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f)
     ) {
         Column(
             modifier = Modifier

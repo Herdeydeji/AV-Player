@@ -70,7 +70,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val myStatusText: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.MY_STATUS_TEXT] ?: "Vibing with Audity 🎧"
+        preferences[PreferencesKeys.MY_STATUS_TEXT] ?: "In Studio Session"
     }
 
     val statusItems: Flow<List<StatusItem>> = context.dataStore.data.map { preferences ->
@@ -215,7 +215,8 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val equalizerPreset: Flow<String> = context.dataStore.data.map { preferences ->
-        preferences[PreferencesKeys.EQUALIZER_PRESET] ?: "AV_ENHANCED"
+        val raw = preferences[PreferencesKeys.EQUALIZER_PRESET] ?: "STUDIO_PUNCH"
+        if (raw == "TIKTOK_PUNCH") "STUDIO_PUNCH" else raw
     }
 
     val bassBoostEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -329,7 +330,7 @@ class UserPreferencesRepository(private val context: Context) {
         context.dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUDIO_ENHANCEMENT_ENABLED] = true
             preferences[PreferencesKeys.ENHANCEMENT_STRENGTH] = "MEDIUM"
-            preferences[PreferencesKeys.EQUALIZER_PRESET] = "AV_ENHANCED"
+            preferences[PreferencesKeys.EQUALIZER_PRESET] = "STUDIO_PUNCH"
             preferences[PreferencesKeys.BASS_BOOST_ENABLED] = true
             preferences[PreferencesKeys.VOCAL_CLARITY_ENABLED] = true
             preferences[PreferencesKeys.LOUDNESS_ENABLED] = true

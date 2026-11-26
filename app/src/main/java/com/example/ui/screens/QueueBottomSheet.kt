@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Song
+import com.example.ui.components.AuditySheetGrabber
 import com.example.ui.components.SongItemRow
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,6 +36,9 @@ fun QueueBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { AuditySheetGrabber() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
         modifier = Modifier.testTag("queue_bottom_sheet")
     ) {
         Column(

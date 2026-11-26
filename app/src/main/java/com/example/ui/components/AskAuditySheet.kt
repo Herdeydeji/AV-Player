@@ -1,31 +1,28 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.agent.AudityAgentEngine
 import com.example.data.model.Song
 import com.example.data.model.Video
@@ -47,21 +44,22 @@ fun AskAuditySheet(
 ) {
     var query by remember { mutableStateOf("") }
     var responseMessage by remember { mutableStateOf<String?>(null) }
-    var responseType by remember { mutableStateOf("info") } // info, success, play
+    var responseType by remember { mutableStateOf("info") }
     var activeResult by remember { mutableStateOf<AudityAgentEngine.AgentResult?>(null) }
-    var showDiagnosticLogs by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
 
-    val samplePrompts = listOf(
-        "⚡ Play energetic tracks",
-        "😌 Play something chill",
-        "🔥 Play my most played songs",
-        "❤️ Play my favorites",
-        "🎬 Resume my movie",
-        "🌙 Late night listening",
-        "📹 Show my videos"
-    )
+    val quickPresets = remember {
+        listOf(
+            "Energetic tracks",
+            "Play something chill",
+            "Most played songs",
+            "My favorites",
+            "Resume my movie",
+            "Late night listening",
+            "Show my videos"
+        )
+    }
 
     fun executeQuery(text: String) {
         focusManager.clearFocus()
@@ -96,9 +94,7 @@ fun AskAuditySheet(
                 onNavigateCategory("videos")
                 onDismiss()
             }
-            AudityAgentEngine.ActionType.ASK_CLARIFICATION -> {
-                responseType = "info"
-            }
+            AudityAgentEngine.ActionType.ASK_CLARIFICATION,
             AudityAgentEngine.ActionType.NO_MATCH -> {
                 responseType = "info"
             }
@@ -108,13 +104,15 @@ fun AskAuditySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { AuditySheetGrabber() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -130,41 +128,44 @@ fun AskAuditySheet(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .border(
+                                0.75.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AutoAwesome,
+                            imageVector = Icons.Default.Tune,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
                     Column {
                         Text(
-                            text = "Ask Audity",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "QUICK MIX",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Autonomous Library-Grounded Media Agent",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Smart Mix & Jump",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
 
-                // Diagnostics Toggle
-                IconButton(onClick = { showDiagnosticLogs = !showDiagnosticLogs }) {
-                    Icon(
-                        imageVector = Icons.Default.BugReport,
-                        contentDescription = "Toggle Agent Logs",
-                        tint = if (showDiagnosticLogs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                    )
-                }
+                AudityGlassIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close",
+                    onClick = onDismiss,
+                    visualSize = 38.dp
+                )
             }
 
             // Input TextField
@@ -173,8 +174,9 @@ fun AskAuditySheet(
                 onValueChange = { query = it },
                 placeholder = {
                     Text(
-                        "Ask Audity... (e.g. 'Play energetic tracks')",
-                        style = MaterialTheme.typography.bodyMedium
+                        "Type a mood, artist, or 'resume video'...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
                 leadingIcon = {
@@ -188,7 +190,7 @@ fun AskAuditySheet(
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { executeQuery(query) }) {
                             Icon(
-                                imageVector = Icons.Default.ArrowForward,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = "Submit",
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -198,46 +200,44 @@ fun AskAuditySheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { executeQuery(query) }),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Quick suggestion chips
+            // Presets
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Suggested Prompts",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    text = "INSTANT PRESETS",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                    contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
-                    items(samplePrompts) { prompt ->
-                        SuggestionChip(
+                    items(quickPresets) { preset ->
+                        AudityGlassSurface(
                             onClick = {
-                                query = prompt.substringAfter(" ")
-                                executeQuery(query)
+                                query = preset
+                                executeQuery(preset)
                             },
-                            label = {
-                                Text(
-                                    text = prompt,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            },
-                            shape = RoundedCornerShape(16.dp),
-                            border = SuggestionChipDefaults.suggestionChipBorder(
-                                enabled = true,
-                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            shape = RoundedCornerShape(14.dp),
+                            tintAlpha = 0.72f
+                        ) {
+                            Text(
+                                text = preset,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -246,11 +246,19 @@ fun AskAuditySheet(
             AnimatedVisibility(visible = responseMessage != null) {
                 Surface(
                     color = if (responseType == "success") {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                        MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (responseType == "success") {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -264,7 +272,7 @@ fun AskAuditySheet(
                             Icon(
                                 imageVector = if (responseType == "success") Icons.Default.CheckCircle else Icons.Default.Info,
                                 contentDescription = null,
-                                tint = if (responseType == "success") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (responseType == "success") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = responseMessage ?: "",
@@ -274,7 +282,6 @@ fun AskAuditySheet(
                             )
                         }
 
-                        // Clarification Options
                         if (activeResult?.actionType == AudityAgentEngine.ActionType.ASK_CLARIFICATION) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -287,21 +294,18 @@ fun AskAuditySheet(
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text("Play Song")
                                 }
-                                Button(
+                                OutlinedButton(
                                     onClick = {
                                         activeResult?.selectedVideo?.let {
                                             onPlayVideo(it)
                                         }
                                     },
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondary
-                                    )
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text("Play Video")
                                 }
@@ -311,39 +315,7 @@ fun AskAuditySheet(
                 }
             }
 
-            // Developer / Agent Inspection Log
-            AnimatedVisibility(visible = showDiagnosticLogs && activeResult != null) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp)
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = "🛠️ AGENT DIAGNOSTIC LOG (OBSERVE -> PLAN -> SEARCH -> VERIFY)",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Green
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                            Text(
-                                text = activeResult?.diagnosticLog ?: "No diagnostic log available.",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp
-                                ),
-                                color = Color.LightGray
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
-

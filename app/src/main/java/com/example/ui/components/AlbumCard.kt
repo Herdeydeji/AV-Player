@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -38,15 +39,13 @@ fun AlbumCard(
             .build()
     }
 
-    Card(
+    AudityGlassSurface(
+        onClick = onAlbumClick,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { onAlbumClick() }
             .testTag("album_card_${album.id}"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
+        shape = RoundedCornerShape(18.dp),
+        tintAlpha = 0.72f
     ) {
         Column(
             modifier = Modifier.padding(8.dp)

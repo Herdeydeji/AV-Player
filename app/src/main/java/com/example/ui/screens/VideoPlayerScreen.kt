@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlin.OptIn
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,8 +39,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,12 +65,17 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.example.audio.AudioEffectsManager
 import com.example.data.model.Video
+import com.example.data.preferences.UserPreferencesRepository
+import com.example.media.AudityMediaEngine
 import com.example.ui.components.VideoDetailsBottomSheet
 import com.example.ui.components.formatDuration
 import com.example.ui.viewmodel.VideoViewModel
+import androidx.media3.common.AudioAttributes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -83,7 +93,8 @@ enum class VideoRepeatMode(val displayName: String, val icon: androidx.compose.u
     ALL("Repeat All", Icons.Default.RepeatOn)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerScreen(
     video: Video,
@@ -147,11 +158,56 @@ fun VideoPlayerScreen(
         return builder.build()
     }
 
-    // Initialize ExoPlayer
-    val exoPlayer = remember {
-        ExoPlayer.Builder(context).build().apply {
-            playWhenReady = true
+    // Universal Decoder State (Hardware-first with automatic FFmpeg software fallback)
+    var preferSoftwareDecoder by remember(currentVideo.id) { mutableStateOf(false) }
+    var hasRetriedSoftware by remember(currentVideo.id) { mutableStateOf(false) }
+    var pendingRecoveryPosition by remember(currentVideo.id) { mutableLongStateOf(0L) }
+    var resumeCheckedForVideo by remember(currentVideo.id) { mutableStateOf(false) }
+
+    val videoAudioEffectsManager = remember(context) { AudioEffectsManager(context) }
+    val videoPrefsRepo = remember(context) { UserPreferencesRepository(context) }
+
+    LaunchedEffect(videoAudioEffectsManager) {
+        launch { videoPrefsRepo.audioEnhancementEnabled.collect { videoAudioEffectsManager.audioEnhancementEnabled = it } }
+        launch { videoPrefsRepo.enhancementStrength.collect { videoAudioEffectsManager.enhancementStrength = it } }
+        launch { videoPrefsRepo.equalizerPreset.collect { videoAudioEffectsManager.equalizerPreset = it } }
+        launch { videoPrefsRepo.bassBoostEnabled.collect { videoAudioEffectsManager.bassBoostEnabled = it } }
+        launch { videoPrefsRepo.vocalClarityEnabled.collect { videoAudioEffectsManager.vocalClarityEnabled = it } }
+        launch { videoPrefsRepo.loudnessEnabled.collect { videoAudioEffectsManager.loudnessEnabled = it } }
+        launch { videoPrefsRepo.stereoBalance.collect { videoAudioEffectsManager.stereoBalance = it } }
+        launch { videoPrefsRepo.monoEnabled.collect { videoAudioEffectsManager.monoEnabled = it } }
+        launch { videoPrefsRepo.preampGain.collect { videoAudioEffectsManager.preampGain = it } }
+        launch { videoPrefsRepo.eqBands.collect { videoAudioEffectsManager.customEqBands = it } }
+    }
+
+    DisposableEffect(videoAudioEffectsManager) {
+        onDispose {
+            videoAudioEffectsManager.releaseEffects()
         }
+    }
+
+    // Initialize ExoPlayer with NextLib FFmpeg renderers, Studio Punch AudioProcessor & seeking-friendly extractors
+    val exoPlayer = remember(preferSoftwareDecoder) {
+        val renderersFactory = AudityMediaEngine.createVideoRenderersFactory(
+            context = context,
+            preferSoftware = preferSoftwareDecoder,
+            audioProcessor = videoAudioEffectsManager.audityAudioProcessor
+        )
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            context,
+            AudityMediaEngine.createExtractorsFactory()
+        )
+        val videoAudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(videoAudioAttributes, /* handleAudioFocus = */ true)
+            .build()
+            .apply {
+                playWhenReady = true
+            }
     }
 
     var isPlaying by remember { mutableStateOf(true) }
@@ -314,28 +370,39 @@ fun VideoPlayerScreen(
     val favoriteIds by videoViewModel.favoriteVideoIds.collectAsState()
     val isFavorite = remember(favoriteIds, currentVideo.id) { favoriteIds.contains(currentVideo.id) }
 
-    // Check saved resume position on launch
-    LaunchedEffect(currentVideo.id) {
-        // Reset zoom states for new video
-        scale = 1f
-        translation = androidx.compose.ui.geometry.Offset.Zero
-        loadedSubtitleUri = null
-        selectedSubtitleTrack = null
-        selectedAudioTrack = null
-        playerErrorString = null
+    // Check saved resume position on launch & prepare stream whenever decoder mode changes
+    LaunchedEffect(currentVideo.id, exoPlayer) {
+        if (!resumeCheckedForVideo) {
+            scale = 1f
+            translation = androidx.compose.ui.geometry.Offset.Zero
+            loadedSubtitleUri = null
+            selectedSubtitleTrack = null
+            selectedAudioTrack = null
+            playerErrorString = null
 
-        videoViewModel.recordVideoPlayed(currentVideo.id, 0L, currentVideo.durationMs)
-        val savedPos = videoViewModel.getSavedResumePosition(currentVideo.id)
-        if (savedPos > 5000L && savedPos < (currentVideo.durationMs * 0.90f)) {
-            savedResumePosition = savedPos
-            showResumePrompt = true
-        } else {
-            val mediaItem = createMediaItem(currentVideo)
-            exoPlayer.setMediaItem(mediaItem)
-            exoPlayer.prepare()
-            exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
-            exoPlayer.play()
+            if (currentVideo.id > 0L) {
+                videoViewModel.recordVideoPlayed(currentVideo.id, 0L, currentVideo.durationMs)
+                val savedPos = videoViewModel.getSavedResumePosition(currentVideo.id)
+                if (savedPos > 5000L && savedPos < (currentVideo.durationMs * 0.90f)) {
+                    savedResumePosition = savedPos
+                    showResumePrompt = true
+                    resumeCheckedForVideo = true
+                    return@LaunchedEffect
+                }
+            }
+            resumeCheckedForVideo = true
         }
+
+        val mediaItem = createMediaItem(currentVideo, loadedSubtitleUri)
+        if (pendingRecoveryPosition > 0L) {
+            exoPlayer.setMediaItem(mediaItem, pendingRecoveryPosition)
+            pendingRecoveryPosition = 0L
+        } else {
+            exoPlayer.setMediaItem(mediaItem)
+        }
+        exoPlayer.prepare()
+        exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed)
+        exoPlayer.play()
     }
 
     // Track position update loop & save resume progress
@@ -347,8 +414,7 @@ fun VideoPlayerScreen(
             }
             isPlaying = exoPlayer.isPlaying
 
-            if (currentPosition > 0 && duration > 0) {
-                // If the playback progress is beyond 90%, remove saved position (consider completed)
+            if (currentVideo.id > 0L && currentPosition > 0 && duration > 0) {
                 if (currentPosition >= (duration * 0.90f)) {
                     videoViewModel.saveResumePosition(currentVideo.id, 0L, duration)
                 } else {
@@ -409,6 +475,10 @@ fun VideoPlayerScreen(
     // Player Event Listener
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                videoAudioEffectsManager.updateSessionId(audioSessionId)
+            }
+
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
             }
@@ -451,7 +521,22 @@ fun VideoPlayerScreen(
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                playerErrorString = "Audity couldn't play this video: ${error.localizedMessage ?: "Codec or file error"}"
+                if (!preferSoftwareDecoder && !hasRetriedSoftware) {
+                    pendingRecoveryPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
+                    hasRetriedSoftware = true
+                    preferSoftwareDecoder = true
+                    gestureOverlayIcon = Icons.Default.Memory
+                    gestureOverlayText = "Switched to FFmpeg Software Decoder"
+                    showGestureOverlay = true
+                    coroutineScope.launch {
+                        delay(2000)
+                        if (gestureOverlayText.startsWith("Switched to FFmpeg")) {
+                            showGestureOverlay = false
+                        }
+                    }
+                } else {
+                    playerErrorString = "Audity couldn't decode this media file (${error.errorCodeName}). ${error.localizedMessage ?: ""}".trim()
+                }
             }
         }
         exoPlayer.addListener(listener)
@@ -464,12 +549,16 @@ fun VideoPlayerScreen(
                 controller.show(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
             }
             brightnessController.detach(activity)
-            if (currentPosition < (duration * 0.90f)) {
-                videoViewModel.saveResumePosition(currentVideo.id, exoPlayer.currentPosition, exoPlayer.duration)
-            } else {
-                videoViewModel.saveResumePosition(currentVideo.id, 0L, duration)
+            val finalPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val totalDur = exoPlayer.duration.takeIf { it > 0 } ?: duration
+            if (currentVideo.id > 0L) {
+                if (totalDur > 0 && finalPos >= (totalDur * 0.90f)) {
+                    videoViewModel.saveResumePosition(currentVideo.id, 0L, totalDur)
+                } else {
+                    videoViewModel.saveResumePosition(currentVideo.id, finalPos, totalDur)
+                }
+                videoViewModel.recordVideoPlayed(currentVideo.id, finalPos, totalDur)
             }
-            videoViewModel.recordVideoPlayed(currentVideo.id, exoPlayer.currentPosition, exoPlayer.duration)
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
@@ -535,6 +624,9 @@ fun VideoPlayerScreen(
                     }
                 },
                 update = { playerView ->
+                    if (playerView.player !== exoPlayer) {
+                        playerView.player = exoPlayer
+                    }
                     playerView.resizeMode = aspectMode.resizeMode
                 },
                 modifier = Modifier.fillMaxSize()
@@ -716,7 +808,7 @@ fun VideoPlayerScreen(
                     verticalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxHeight().padding(vertical = 16.dp)
                 ) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = Color.White)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -858,15 +950,21 @@ fun VideoPlayerScreen(
                     .statusBarsPadding()
                     .padding(top = 70.dp, end = 24.dp)
                     .align(Alignment.TopEnd),
-                color = Color.Black.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(12.dp)
+                color = Color(0xFF121215).copy(alpha = 0.86f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+                shape = RoundedCornerShape(50)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Default.HourglassEmpty, contentDescription = null, tint = Color.Red, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Default.HourglassEmpty,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
                     Text(
                         text = formatDuration((sleepTimerRemainingSeconds * 1000).toLong()),
                         style = MaterialTheme.typography.labelSmall,
@@ -877,7 +975,7 @@ fun VideoPlayerScreen(
             }
         }
 
-        // 1. Locked Mode UI (ONLY show Lock icon in Top Right)
+        // 1. Locked Mode UI (Frosted Lock Capsule in Top Right)
         AnimatedVisibility(
             visible = isLocked && !isInPip && !isMinimized,
             enter = fadeIn(),
@@ -891,345 +989,313 @@ fun VideoPlayerScreen(
                     .padding(top = 16.dp, end = 16.dp),
                 contentAlignment = Alignment.TopEnd
             ) {
-                IconButton(
+                Surface(
                     onClick = {
                         isLocked = false
                         controlsVisible = true
                     },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFF121215).copy(alpha = 0.84f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                    modifier = Modifier.testTag("video_unlock_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Unlock Controls",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Unlock Controls",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Tap to Unlock",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
                 }
             }
         }
 
-        // 2. Unlocked Controls UI Overlay
+        // 2. Unlocked Cinema Pro HUD Overlay
         AnimatedVisibility(
             visible = !isLocked && controlsVisible && !isInPip && !isMinimized,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { -40 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { -40 }),
+            enter = fadeIn(),
+            exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color.Black.copy(alpha = 0.22f))
             ) {
-                // Top Section (Row 1: ← Title & Quick Options)
-                Column(
+                // Top directional cinema scrim
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(140.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.88f),
+                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
+                // Bottom directional cinema scrim
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.55f),
+                                    Color.Black.copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                )
+
+                // Top Grouped Frosted Capsules
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
                         .then(
                             if (isLandscape) {
-                                Modifier.padding(
-                                    start = 24.dp,
-                                    end = 24.dp,
-                                    top = 4.dp,
-                                    bottom = 2.dp
-                                )
+                                Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                             } else {
                                 Modifier
                                     .statusBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
                             }
-                        )
+                        ),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Row 1: ← Video Title & Top Actions
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // Left Frosted Capsule: Back + Title + Quality Tag
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF121215).copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        IconButton(
-                            onClick = onBackClick,
-                            modifier = Modifier.size(if (isLandscape) 40.dp else 48.dp)
+                        Row(
+                            modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = Color.White
-                            )
-                        }
-
-                        Text(
-                            text = currentVideo.title,
-                            style = if (isLandscape) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp)
-                        )
-
-                        // In landscape mode, render the quick action icons inline in the single top bar
-                        if (isLandscape) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(
-                                    onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = "Favorite",
-                                        tint = if (isFavorite) Color.Red else Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showAspectDialog = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AspectRatio,
-                                        contentDescription = "Aspect Ratio",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showSpeedDialog = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Speed,
-                                        contentDescription = "Speed",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { toggleScreenOrientation() },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ScreenRotation,
-                                        contentDescription = "Rotate",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { isLocked = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LockOpen,
-                                        contentDescription = "Lock",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { showSettingsBottomSheet = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Settings",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Box {
-                            var expandedMenu by remember { mutableStateOf(false) }
                             IconButton(
-                                onClick = { expandedMenu = true },
-                                modifier = Modifier.size(if (isLandscape) 40.dp else 48.dp)
+                                onClick = onBackClick,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .testTag("video_back_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "More Options",
-                                    tint = Color.White
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
-                            DropdownMenu(
-                                expanded = expandedMenu,
-                                onDismissRequest = { expandedMenu = false }
+                            Text(
+                                text = currentVideo.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("Video Queue (${playlist.size})") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showQueueBottomSheet = true
-                                    },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
+                                Text(
+                                    text = currentVideo.displayQuality,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Aspect Ratio (${aspectMode.displayName})") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showAspectDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.AspectRatio, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Playback Speed (${playbackSpeed}x)") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showSpeedDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null) }
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Audio Tracks") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showAudioTrackDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.VolumeUp, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Subtitles / SRT") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showSubtitlesDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Subtitles, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Sleep Timer") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showSleepTimerDialog = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.HourglassEmpty, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Video Details") },
-                                    onClick = {
-                                        expandedMenu = false
-                                        showDetailsSheet = true
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) }
+                            }
+
+                            Surface(
+                                onClick = {
+                                    pendingRecoveryPosition = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                    val nextSw = !preferSoftwareDecoder
+                                    preferSoftwareDecoder = nextSw
+                                    gestureOverlayIcon = Icons.Default.Memory
+                                    gestureOverlayText = if (nextSw) "Decoder: FFmpeg SW" else "Decoder: Hardware + Auto"
+                                    showGestureOverlay = true
+                                    coroutineScope.launch {
+                                        delay(1400)
+                                        if (gestureOverlayText.startsWith("Decoder:")) {
+                                            showGestureOverlay = false
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (preferSoftwareDecoder) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (preferSoftwareDecoder) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                    else Color.White.copy(alpha = 0.09f)
+                                ),
+                                modifier = Modifier.testTag("video_decoder_mode_pill")
+                            ) {
+                                Text(
+                                    text = if (preferSoftwareDecoder) "SW" else "HW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (preferSoftwareDecoder) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
                     }
 
-                    // Row 2: Secondary Options Row (Rendered in Portrait mode)
-                    if (!isLandscape) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    // Right Frosted Capsule: Favorite, Queue, Rotate, More
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF121215).copy(alpha = 0.78f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f))
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.Start,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            IconButton(
+                                onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
+                                modifier = Modifier.size(38.dp)
                             ) {
-                                // Favorite toggle
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "Favorite",
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { showQueueBottomSheet = true },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.List,
+                                    contentDescription = "Video Queue",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { toggleScreenOrientation() },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ScreenRotation,
+                                    contentDescription = "Rotate Screen",
+                                    tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+
+                            Box {
+                                var expandedMenu by remember { mutableStateOf(false) }
                                 IconButton(
-                                    onClick = { videoViewModel.toggleFavorite(currentVideo.id) },
-                                    modifier = Modifier.size(40.dp)
+                                    onClick = { expandedMenu = true },
+                                    modifier = Modifier.size(38.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                        contentDescription = "Favorite",
-                                        tint = if (isFavorite) Color.Red else Color.White
+                                        imageVector = Icons.Default.MoreVert,
+                                        contentDescription = "More Options",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
 
-                                // Queue
-                                IconButton(
-                                    onClick = { showQueueBottomSheet = true },
-                                    modifier = Modifier.size(40.dp)
+                                DropdownMenu(
+                                    expanded = expandedMenu,
+                                    onDismissRequest = { expandedMenu = false }
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.List,
-                                        contentDescription = "Queue",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Video Queue (${playlist.size})") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showQueueBottomSheet = true
+                                        },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
                                     )
-                                }
-
-                                // Aspect Ratio / Fit
-                                IconButton(
-                                    onClick = { showAspectDialog = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AspectRatio,
-                                        contentDescription = "Aspect Ratio",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Aspect Ratio (${aspectMode.displayName})") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showAspectDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.AspectRatio, contentDescription = null) }
                                     )
-                                }
-
-                                // Speed
-                                IconButton(
-                                    onClick = { showSpeedDialog = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Speed,
-                                        contentDescription = "Playback Speed",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Playback Speed (${playbackSpeed}x)") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showSpeedDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null) }
                                     )
-                                }
-
-                                // Rotate
-                                IconButton(
-                                    onClick = { toggleScreenOrientation() },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ScreenRotation,
-                                        contentDescription = "Rotate Screen",
-                                        tint = if (isLandscape) MaterialTheme.colorScheme.primary else Color.White
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("Audio Tracks") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showAudioTrackDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null) }
                                     )
-                                }
-
-                                // Lock
-                                IconButton(
-                                    onClick = { isLocked = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.LockOpen,
-                                        contentDescription = "Lock Controls",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Subtitles / SRT") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showSubtitlesDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.Subtitles, contentDescription = null) }
                                     )
-                                }
-
-                                // Settings
-                                IconButton(
-                                    onClick = { showSettingsBottomSheet = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Player Settings",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Sleep Timer") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showSleepTimerDialog = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.HourglassEmpty, contentDescription = null) }
                                     )
-                                }
-
-                                // Minimize
-                                IconButton(
-                                    onClick = { isMinimized = true },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = "Minimize Player",
-                                        tint = Color.White
+                                    DropdownMenuItem(
+                                        text = { Text("Player Settings") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showSettingsBottomSheet = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Video Details") },
+                                        onClick = {
+                                            expandedMenu = false
+                                            showDetailsSheet = true
+                                        },
+                                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) }
                                     )
                                 }
                             }
@@ -1237,69 +1303,69 @@ fun VideoPlayerScreen(
                     }
                 }
 
-                // Bottom Section: Main Playback Controls & Seekbar
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(
-                            horizontal = if (isLandscape) 24.dp else 16.dp,
-                            vertical = if (isLandscape) 6.dp else 12.dp
-                        ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 10.dp)
+                // Center Stage Transport Cluster
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 24.dp else 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-
-                    // Row 3. Main Playback Controls: ↶  ▶/Ⅱ  ↷
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (playlist.size > 1) {
-                            IconButton(
-                                onClick = { if (currentVideoIndex > 0) currentVideoIndex-- },
-                                enabled = currentVideoIndex > 0,
-                                modifier = Modifier.size(40.dp)
-                            ) {
+                    if (playlist.size > 1) {
+                        Surface(
+                            onClick = { if (currentVideoIndex > 0) currentVideoIndex-- },
+                            enabled = currentVideoIndex > 0,
+                            shape = CircleShape,
+                            color = Color(0xFF121215).copy(alpha = 0.72f),
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.SkipPrevious,
                                     contentDescription = "Previous Video",
-                                    tint = if (currentVideoIndex > 0) Color.White else Color.Gray,
-                                    modifier = Modifier.size(28.dp)
+                                    tint = if (currentVideoIndex > 0) Color.White else Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
+                    }
 
-                        IconButton(
-                            onClick = {
-                                val newPos = (exoPlayer.currentPosition - (seekAmount * 1000)).coerceAtLeast(0)
-                                exoPlayer.seekTo(newPos)
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
+                    Surface(
+                        onClick = {
+                            val newPos = (exoPlayer.currentPosition - (seekAmount * 1000)).coerceAtLeast(0)
+                            exoPlayer.seekTo(newPos)
+                        },
+                        shape = CircleShape,
+                        color = Color(0xFF121215).copy(alpha = 0.72f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.09f)),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.FastRewind,
-                                contentDescription = "Rewind",
+                                imageVector = Icons.Default.Replay10,
+                                contentDescription = "Rewind ${seekAmount}s",
                                 tint = Color.White,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
+                    }
 
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable {
-                                    if (exoPlayer.isPlaying) {
-                                        exoPlayer.pause()
-                                    } else {
-                                        exoPlayer.play()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
+                    // Play/Pause Sphere
+                    Surface(
+                        onClick = {
+                            if (exoPlayer.isPlaying) {
+                                exoPlayer.pause()
+                            } else {
+                                exoPlayer.play()
+                            }
+                        },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 10.dp,
+                        modifier = Modifier
+                            .size(68.dp)
+                            .testTag("video_play_pause_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = "Play/Pause",
@@ -1307,44 +1373,113 @@ fun VideoPlayerScreen(
                                 modifier = Modifier.size(36.dp)
                             )
                         }
+                    }
 
-                        IconButton(
-                            onClick = {
-                                val newPos = (exoPlayer.currentPosition + (seekAmount * 1000)).coerceAtMost(duration)
-                                exoPlayer.seekTo(newPos)
-                            },
-                            modifier = Modifier.size(48.dp)
-                        ) {
+                    Surface(
+                        onClick = {
+                            val newPos = (exoPlayer.currentPosition + (seekAmount * 1000)).coerceAtMost(duration)
+                            exoPlayer.seekTo(newPos)
+                        },
+                        shape = CircleShape,
+                        color = Color(0xFF121215).copy(alpha = 0.72f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.09f)),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.FastForward,
-                                contentDescription = "Forward",
+                                imageVector = Icons.Default.Forward10,
+                                contentDescription = "Forward ${seekAmount}s",
                                 tint = Color.White,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(26.dp)
                             )
                         }
+                    }
 
-                        if (playlist.size > 1) {
-                            IconButton(
-                                onClick = { if (currentVideoIndex < playlist.size - 1) currentVideoIndex++ },
-                                enabled = currentVideoIndex < playlist.size - 1,
-                                modifier = Modifier.size(40.dp)
-                            ) {
+                    if (playlist.size > 1) {
+                        Surface(
+                            onClick = { if (currentVideoIndex < playlist.size - 1) currentVideoIndex++ },
+                            enabled = currentVideoIndex < playlist.size - 1,
+                            shape = CircleShape,
+                            color = Color(0xFF121215).copy(alpha = 0.72f),
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.SkipNext,
                                     contentDescription = "Next Video",
-                                    tint = if (currentVideoIndex < playlist.size - 1) Color.White else Color.Gray,
-                                    modifier = Modifier.size(28.dp)
+                                    tint = if (currentVideoIndex < playlist.size - 1) Color.White else Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
                     }
+                }
 
-                    // Row 4. Ultra-Slim Precision Video Seek Bar
+                // Bottom Cinema Dock: Seekbar + Grouped Control Pills
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            horizontal = if (isLandscape) 24.dp else 16.dp,
+                            vertical = if (isLandscape) 8.dp else 14.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 10.dp)
+                ) {
                     AudityVideoSeekBar(
                         currentPositionMs = currentPosition,
                         durationMs = duration,
                         onSeek = { targetMs -> exoPlayer.seekTo(targetMs) }
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CinemaHudPill(
+                            icon = Icons.Default.Speed,
+                            label = "${playbackSpeed}x",
+                            isActive = playbackSpeed != 1.0f,
+                            onClick = { showSpeedDialog = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.Default.AspectRatio,
+                            label = aspectMode.displayName,
+                            isActive = aspectMode != VideoAspectMode.FIT,
+                            onClick = { showAspectDialog = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.AutoMirrored.Filled.VolumeUp,
+                            label = "Audio",
+                            onClick = { showAudioTrackDialog = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.Default.Subtitles,
+                            label = "CC",
+                            isActive = selectedSubtitleTrack != "Off",
+                            onClick = { showSubtitlesDialog = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.Default.LockOpen,
+                            label = "Lock",
+                            onClick = { isLocked = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.Default.Tune,
+                            label = "Settings",
+                            onClick = { showSettingsBottomSheet = true }
+                        )
+                        CinemaHudPill(
+                            icon = Icons.Default.KeyboardArrowDown,
+                            label = "Mini",
+                            onClick = { isMinimized = true }
+                        )
+                    }
                 }
             }
         }
@@ -1356,7 +1491,8 @@ fun VideoPlayerScreen(
             exit = slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 80.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 86.dp)
                 .statusBarsPadding()
         ) {
             Box(
@@ -1369,9 +1505,10 @@ fun VideoPlayerScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .height(68.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shadowElevation = 8.dp
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 10.dp
                 ) {
                     Row(
                         modifier = Modifier
@@ -1383,14 +1520,14 @@ fun VideoPlayerScreen(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Movie,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
 
@@ -1401,26 +1538,33 @@ fun VideoPlayerScreen(
                             Text(
                                 text = currentVideo.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${formatDuration(currentPosition)} / ${formatDuration(duration)}",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
-                        IconButton(
+                        Surface(
                             onClick = {
                                 if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            }
+                            },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Play/Pause"
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
 
                         IconButton(onClick = { isMinimized = false }) {
@@ -1444,24 +1588,37 @@ fun VideoPlayerScreen(
 
     // 4. Dialogs, Prompts & Bottom Sheets
 
-    // Error Overlay Dialog
+    // Error Overlay Dialog with Retry + External Player recovery
     playerErrorString?.let { errMsg ->
         AlertDialog(
             onDismissRequest = { playerErrorString = null },
-            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = Color.Red) },
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Playback Error") },
             text = { Text(errMsg) },
             confirmButton = {
-                Button(
-                    onClick = {
-                        playerErrorString = null
-                        val mediaItem = createMediaItem(currentVideo)
-                        exoPlayer.setMediaItem(mediaItem)
-                        exoPlayer.prepare()
-                        exoPlayer.play()
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            AudityMediaEngine.openInExternalPlayer(
+                                context = context,
+                                uri = currentVideo.contentUri,
+                                mimeType = currentVideo.mimeType
+                            )
+                        }
+                    ) {
+                        Text("Open Externally")
                     }
-                ) {
-                    Text("Try Again")
+                    Button(
+                        onClick = {
+                            playerErrorString = null
+                            val mediaItem = createMediaItem(currentVideo, loadedSubtitleUri)
+                            exoPlayer.setMediaItem(mediaItem)
+                            exoPlayer.prepare()
+                            exoPlayer.play()
+                        }
+                    ) {
+                        Text("Try Again")
+                    }
                 }
             },
             dismissButton = {
@@ -2172,6 +2329,50 @@ fun VideoPlayerScreen(
             video = currentVideo,
             onDismiss = { showDetailsSheet = false }
         )
+    }
+}
+
+@Composable
+private fun CinemaHudPill(
+    icon: ImageVector,
+    label: String,
+    isActive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (isActive) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+        } else {
+            Color(0xFF18181D).copy(alpha = 0.85f)
+        },
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (isActive) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+            } else {
+                Color.White.copy(alpha = 0.08f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isActive) MaterialTheme.colorScheme.primary else Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
+            )
+        }
     }
 }
 

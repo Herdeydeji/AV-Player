@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,7 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 
 @Composable
 fun AudityVaultDialog(
@@ -30,61 +33,47 @@ fun AudityVaultDialog(
     var isPinVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (pin == currentVaultPin) {
-                        onUnlocked()
-                    } else {
-                        errorMessage = "Incorrect PIN. Default PIN is 1234."
-                    }
-                },
-                enabled = pin.length >= 4,
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text("Unlock Vault", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        },
-        title = {
-            Text(
-                text = "Audity Vault",
-                fontWeight = FontWeight.ExtraBold,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
+    Dialog(onDismissRequest = onDismiss) {
+        AudityGlassSurface(
+            shape = RoundedCornerShape(28.dp),
+            tintAlpha = 0.90f,
+            shadowElevation = 24.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
                 Text(
-                    text = "Enter your 4-digit PIN to access private media in Audity Vault.",
+                    text = "Audity Vault",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Text(
+                    text = "Enter your 4-digit PIN to unlock private audio and video files.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
 
                 OutlinedTextField(
@@ -113,8 +102,48 @@ fun AudityVaultDialog(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AudityGlassSurface(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(16.dp),
+                        tintAlpha = 0.65f,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    val unlockInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = {
+                            if (pin == currentVaultPin) {
+                                onUnlocked()
+                            } else {
+                                errorMessage = "Incorrect PIN. Default PIN is 1234."
+                            }
+                        },
+                        enabled = pin.length >= 4,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .iosSpringPress(enabled = pin.length >= 4, interactionSource = unlockInteraction)
+                    ) {
+                        Text("Unlock", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-        },
-        shape = RoundedCornerShape(28.dp)
-    )
+        }
+    }
 }

@@ -141,8 +141,8 @@ class LrclibLyricsProvider(
         val id = json.optLong("id", 0L).toString()
         val trackName = json.optString("trackName", cleanTitle)
         val artistName = json.optString("artistName", cleanArtist)
-        val plainLyrics = json.optString("plainLyrics", null)?.takeIf { it.isNotBlank() }
-        val syncedLyrics = json.optString("syncedLyrics", null)?.takeIf { it.isNotBlank() }
+        val plainLyrics = json.optString("plainLyrics", "").takeIf { it.isNotBlank() }
+        val syncedLyrics = json.optString("syncedLyrics", "").takeIf { it.isNotBlank() }
         val isInstrumental = json.optBoolean("instrumental", false)
 
         if (isInstrumental) {

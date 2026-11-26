@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,13 +25,13 @@ fun ArtistCard(
     onArtistClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    AudityGlassSurface(
+        onClick = onArtistClick,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onArtistClick() }
             .testTag("artist_card_${artist.id}"),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        shape = RoundedCornerShape(16.dp),
+        tintAlpha = 0.70f
     ) {
         Row(
             modifier = Modifier

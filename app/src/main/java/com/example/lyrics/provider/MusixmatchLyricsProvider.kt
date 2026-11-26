@@ -69,7 +69,7 @@ class MusixmatchLyricsProvider(
                     val lyricsObj = body?.optJSONObject("lyrics") ?: return@withContext LyricsFetchResult.NotFound()
                     val lyricsBody = lyricsObj.optString("lyrics_body", "")
                     val lyricsId = lyricsObj.optLong("lyrics_id", 0L).toString()
-                    val language = lyricsObj.optString("lyrics_language", null)
+                    val language = lyricsObj.optString("lyrics_language", "").takeIf { it.isNotBlank() }
 
                     if (lyricsBody.isBlank()) {
                         return@withContext LyricsFetchResult.NotFound()

@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,17 +18,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Song
 import com.example.data.model.Video
-import com.example.ui.components.SongItemRow
+import com.example.ui.components.AudityCanvasBackdrop
+import com.example.ui.components.AudityGlassIconButton
+import com.example.ui.components.AudityGlassSurface
+import com.example.ui.components.AuditySegmentedControl
+import com.example.ui.components.AuditySheetGrabber
+import com.example.ui.components.iosSpringPress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,18 +65,16 @@ fun AudityVaultScreen(
         allVideos.filter { vaultVideoIds.contains(it.id.toString()) }
     }
 
-    Scaffold(
-        modifier = modifier.testTag("audity_vault_screen"),
-        topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
+    AudityCanvasBackdrop(modifier = modifier.testTag("audity_vault_screen")) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.statusBars,
+            topBar = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -80,261 +82,240 @@ fun AudityVaultScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        IconButton(
+                        AudityGlassIconButton(
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
                             onClick = onNavigateBack,
+                            visualSize = 40.dp,
                             modifier = Modifier.testTag("vault_back_button")
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back")
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         Column {
                             Text(
                                 text = "Private Vault",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "${vaultSongs.size} Songs • ${vaultVideos.size} Videos",
+                                text = "${vaultSongs.size} SONGS • ${vaultVideos.size} VIDEOS",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                letterSpacing = 0.8.sp
                             )
                         }
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
+                        AudityGlassIconButton(
+                            icon = Icons.Default.Key,
+                            contentDescription = "Change PIN",
                             onClick = { showChangePinDialog = true },
+                            tint = MaterialTheme.colorScheme.primary,
+                            visualSize = 40.dp,
                             modifier = Modifier.testTag("vault_pin_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Key,
-                                contentDescription = "Change PIN",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(
+                        )
+                        AudityGlassIconButton(
+                            icon = Icons.Default.LockClock,
+                            contentDescription = "Lock Vault",
                             onClick = onNavigateBack,
+                            tint = MaterialTheme.colorScheme.error,
+                            visualSize = 40.dp,
                             modifier = Modifier.testTag("vault_lock_now_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LockClock,
-                                contentDescription = "Lock Vault",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
+                        )
                     }
                 }
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { showAddMediaSheet = true },
+                    icon = { Icon(imageVector = Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Protect Media", fontWeight = FontWeight.Bold) },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .iosSpringPress()
+                        .testTag("vault_add_media_fab")
+                )
             }
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { showAddMediaSheet = true },
-                icon = { Icon(imageVector = Icons.Default.Add, contentDescription = null) },
-                text = { Text("Protect Media", fontWeight = FontWeight.Bold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("vault_add_media_fab")
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Tab Row
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.primary
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Text(
-                            text = "Private Music (${vaultSongs.size})",
-                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    icon = { Icon(imageVector = Icons.Default.MusicNote, contentDescription = null) }
+                // iOS Frosted Segmented Control
+                AuditySegmentedControl(
+                    options = listOf(
+                        "Music (${vaultSongs.size})",
+                        "Videos (${vaultVideos.size})"
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
                 )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Text(
-                            text = "Private Videos (${vaultVideos.size})",
-                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    icon = { Icon(imageVector = Icons.Default.Movie, contentDescription = null) }
-                )
-            }
 
-            // Content List
-            when (selectedTab) {
-                0 -> {
-                    if (vaultSongs.isEmpty()) {
-                        EmptyVaultView(
-                            title = "No Private Music",
-                            subtitle = "Protect sensitive or personal audio tracks from being displayed in public lists.",
-                            onAddClick = { showAddMediaSheet = true }
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(vaultSongs, key = { "vault_song_${it.id}" }) { song ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable { onSongClick(song, vaultSongs) },
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                // Content List
+                when (selectedTab) {
+                    0 -> {
+                        if (vaultSongs.isEmpty()) {
+                            EmptyVaultView(
+                                title = "No Private Music",
+                                subtitle = "Protect personal audio tracks from appearing in public lists.",
+                                onAddClick = { showAddMediaSheet = true }
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 100.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(vaultSongs, key = { "vault_song_${it.id}" }) { song ->
+                                    AudityGlassSurface(
+                                        onClick = { onSongClick(song, vaultSongs) },
+                                        shape = RoundedCornerShape(18.dp),
+                                        tintAlpha = 0.72f,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Box(
+                                        Row(
                                             modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.MusicNote,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
 
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = song.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${song.artist} • ${song.album}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${song.artist} • ${song.album}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
 
-                                        IconButton(
-                                            onClick = { onToggleSongVault(song.id) },
-                                            modifier = Modifier.testTag("unvault_song_${song.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.LockOpen,
-                                                contentDescription = "Remove from Vault",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
+                                            IconButton(
+                                                onClick = { onToggleSongVault(song.id) },
+                                                modifier = Modifier.testTag("unvault_song_${song.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.LockOpen,
+                                                    contentDescription = "Remove from Vault",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                1 -> {
-                    if (vaultVideos.isEmpty()) {
-                        EmptyVaultView(
-                            title = "No Private Videos",
-                            subtitle = "Keep your personal recordings and private video clips hidden in the vault.",
-                            onAddClick = { showAddMediaSheet = true }
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(vaultVideos, key = { "vault_vid_${it.id}" }) { video ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable { onVideoClick(video, vaultVideos) },
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    1 -> {
+                        if (vaultVideos.isEmpty()) {
+                            EmptyVaultView(
+                                title = "No Private Videos",
+                                subtitle = "Keep your personal recordings and private video clips hidden in the vault.",
+                                onAddClick = { showAddMediaSheet = true }
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 100.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(vaultVideos, key = { "vault_vid_${it.id}" }) { video ->
+                                    AudityGlassSurface(
+                                        onClick = { onVideoClick(video, vaultVideos) },
+                                        shape = RoundedCornerShape(18.dp),
+                                        tintAlpha = 0.72f,
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Box(
+                                        Row(
                                             modifier = Modifier
-                                                .size(56.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Movie,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
-                                        }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Movie,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
 
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = video.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${video.displayQuality} • ${video.folderName}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = video.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${video.displayQuality} • ${video.folderName}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
 
-                                        IconButton(
-                                            onClick = { onToggleVideoVault(video.id) }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.LockOpen,
-                                                contentDescription = "Unvault",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
+                                            IconButton(
+                                                onClick = { onToggleVideoVault(video.id) }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.LockOpen,
+                                                    contentDescription = "Unvault",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -350,14 +331,17 @@ fun AudityVaultScreen(
     if (showAddMediaSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAddMediaSheet = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            dragHandle = { AuditySheetGrabber() },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
                     .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -369,9 +353,12 @@ fun AudityVaultScreen(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    IconButton(onClick = { showAddMediaSheet = false }) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
+                    AudityGlassIconButton(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Close",
+                        onClick = { showAddMediaSheet = false },
+                        visualSize = 38.dp
+                    )
                 }
 
                 Text(
@@ -389,15 +376,17 @@ fun AudityVaultScreen(
                     if (selectedTab == 0) {
                         items(allSongs, key = { "add_vault_s_${it.id}" }) { song ->
                             val isVaulted = vaultSongIds.contains(song.id.toString())
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onToggleSongVault(song.id) },
-                                color = if (isVaulted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+                            AudityGlassSurface(
+                                onClick = { onToggleSongVault(song.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                accentHighlight = isVaulted,
+                                tintAlpha = if (isVaulted) 0.85f else 0.65f,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -425,15 +414,17 @@ fun AudityVaultScreen(
                     } else {
                         items(allVideos, key = { "add_vault_v_${it.id}" }) { video ->
                             val isVaulted = vaultVideoIds.contains(video.id.toString())
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onToggleVideoVault(video.id) },
-                                color = if (isVaulted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+                            AudityGlassSurface(
+                                onClick = { onToggleVideoVault(video.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                accentHighlight = isVaulted,
+                                tintAlpha = if (isVaulted) 0.85f else 0.65f,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -487,7 +478,8 @@ fun AudityVaultScreen(
                             showChangePinDialog = false
                         }
                     },
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.iosSpringPress()
                 ) {
                     Text("Save New PIN", fontWeight = FontWeight.Bold)
                 }
@@ -512,7 +504,7 @@ fun AudityVaultScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -523,7 +515,7 @@ fun AudityVaultScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -534,7 +526,7 @@ fun AudityVaultScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -568,19 +560,20 @@ private fun EmptyVaultView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
+            AudityGlassSurface(
+                modifier = Modifier.size(80.dp),
+                shape = CircleShape,
+                accentHighlight = true,
+                tintAlpha = 0.80f
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(40.dp)
-                )
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
             }
 
             Text(
@@ -594,15 +587,19 @@ private fun EmptyVaultView(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
 
             Button(
                 onClick = onAddClick,
-                shape = RoundedCornerShape(24.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
-                )
+                ),
+                modifier = Modifier
+                    .height(48.dp)
+                    .iosSpringPress()
             ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

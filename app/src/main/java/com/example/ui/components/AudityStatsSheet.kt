@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,23 +22,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.Song
+import com.example.data.model.StatusItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudityStatsSheet(
     songs: List<Song>,
     recentlyPlayed: List<Song>,
-    myStatusText: String = "Vibing with Audity 🎧",
+    myStatusText: String = "In Studio Session",
     onUpdateStatusText: (String) -> Unit = {},
-    statusItems: List<com.example.data.model.StatusItem> = emptyList(),
+    statusItems: List<StatusItem> = emptyList(),
     onAddStatusItem: (String, String?, Long?) -> Unit = { _, _, _ -> },
     onDeleteStatusItem: (String) -> Unit = {},
     onPlaySong: (Song) -> Unit = {},
@@ -49,26 +46,24 @@ fun AudityStatsSheet(
     var isEditingStatus by remember { mutableStateOf(false) }
     var statusInput by remember(myStatusText) { mutableStateOf(myStatusText) }
     var showAddStatusDialog by remember { mutableStateOf(false) }
-    var statusToDelete by remember { mutableStateOf<com.example.data.model.StatusItem?>(null) }
+    var statusToDelete by remember { mutableStateOf<StatusItem?>(null) }
 
     val statusPresets = remember {
         listOf(
-            "Vibing with Audity 🎧",
-            "In my deep focus zone 📚",
-            "Late night music session 🌙",
-            "High energy workout ⚡",
-            "Afrobeats & Good Vibes 🔥"
+            "In Studio Session",
+            "Deep Focus Listening",
+            "Late Night Acoustics",
+            "High Energy Rotation",
+            "Afrobeats & Warm Bass"
         )
     }
 
-    val totalPlayedCount = remember(songs) { songs.sumOf { it.playCount } }
     val topSong = remember(songs) { songs.maxByOrNull { it.playCount } }
     val topArtist = remember(songs) {
         songs.groupBy { it.artist }
             .maxByOrNull { entry -> entry.value.sumOf { it.playCount } }?.key ?: "Unknown Artist"
     }
 
-    // Estimate total listening time in hours and minutes
     val totalListeningMs = remember(songs) {
         songs.sumOf { it.duration * it.playCount.coerceAtLeast(1) }
     }
@@ -78,15 +73,17 @@ fun AudityStatsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { AuditySheetGrabber() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
             Row(
@@ -96,40 +93,36 @@ fun AudityStatsSheet(
             ) {
                 Column {
                     Text(
-                        text = "My Status & Audio DNA",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "AUDIO TELEMETRY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Your personal mood statement & listening insights",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Listening Stats & Status",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
-                IconButton(
+                AudityGlassIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = "Close",
                     onClick = onDismiss,
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    )
-                ) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                }
+                    visualSize = 38.dp
+                )
             }
 
-            // My Status Quote Card
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp)),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+            // Current Status Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -143,13 +136,13 @@ fun AudityStatsSheet(
                             Icon(
                                 imageVector = Icons.Default.FormatQuote,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "CURRENT MUSIC STATUS",
+                                text = "CURRENT SESSION NOTE",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
                         }
 
@@ -184,9 +177,9 @@ fun AudityStatsSheet(
                         )
 
                         Text(
-                            text = "Quick Presets:",
+                            text = "QUICK PRESETS",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,7 +191,7 @@ fun AudityStatsSheet(
                                         onUpdateStatusText(preset)
                                         isEditingStatus = false
                                     },
-                                    label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
+                                    label = { Text(preset, style = MaterialTheme.typography.labelMedium) }
                                 )
                             }
                         }
@@ -206,7 +199,7 @@ fun AudityStatsSheet(
                         Text(
                             text = myStatusText,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -218,11 +211,10 @@ fun AudityStatsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Listening Time
-                Card(
+                AudityGlassSurface(
                     modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    tintAlpha = 0.72f
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -230,16 +222,16 @@ fun AudityStatsSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AccessTime,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
@@ -249,18 +241,17 @@ fun AudityStatsSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Listening Time",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "LISTENING TIME",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                // Streak
-                Card(
+                AudityGlassSurface(
                     modifier = Modifier.weight(1f),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    tintAlpha = 0.72f
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -268,27 +259,27 @@ fun AudityStatsSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondary),
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondary,
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
-                            text = "🔥 5 Days",
+                            text = "5 Days",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Daily Streak",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "ACTIVE STREAK",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -297,13 +288,14 @@ fun AudityStatsSheet(
 
             // Top Tracks & Artist Details
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -316,20 +308,20 @@ fun AudityStatsSheet(
                         )
                         Column {
                             Text(
-                                text = "Top Artist",
+                                text = "TOP ARTIST",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = topArtist,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -342,14 +334,14 @@ fun AudityStatsSheet(
                         )
                         Column {
                             Text(
-                                text = "Top Track",
+                                text = "TOP TRACK",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = topSong?.title ?: "No track played yet",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -358,14 +350,15 @@ fun AudityStatsSheet(
             }
 
             // Saved Status History Section
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -376,11 +369,15 @@ fun AudityStatsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Text(
                                 text = "SAVED STATUS HISTORY",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -388,13 +385,13 @@ fun AudityStatsSheet(
                         TextButton(onClick = { showAddStatusDialog = true }) {
                             Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("New Status", fontWeight = FontWeight.Bold)
+                            Text("New Note", fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     if (statusItems.isEmpty()) {
                         Text(
-                            text = "No saved status history yet. Add your mood or recent thoughts above!",
+                            text = "No saved status notes yet. Add a note to pin a listening moment.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -402,7 +399,7 @@ fun AudityStatsSheet(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 200.dp),
+                                .heightIn(max = 180.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(statusItems, key = { "status_item_${it.id}" }) { item ->
@@ -412,9 +409,10 @@ fun AudityStatsSheet(
                                         .clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             onUpdateStatusText(item.text)
-                                            Toast.makeText(context, "Status applied!", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Status applied", Toast.LENGTH_SHORT).show()
                                         },
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(12.dp),
@@ -425,12 +423,12 @@ fun AudityStatsSheet(
                                             Text(
                                                 text = "\"${item.text}\"",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             if (!item.songTitle.isNullOrEmpty()) {
                                                 Text(
-                                                    text = "🎵 ${item.songTitle}",
+                                                    text = item.songTitle,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -445,7 +443,7 @@ fun AudityStatsSheet(
                                                         if (foundSong != null) {
                                                             onPlaySong(foundSong)
                                                         } else {
-                                                            Toast.makeText(context, "Song not found in local library", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(context, "Song not found in library", Toast.LENGTH_SHORT).show()
                                                         }
                                                     },
                                                     modifier = Modifier.size(32.dp)
@@ -469,50 +467,50 @@ fun AudityStatsSheet(
                 }
             }
 
-            // Action Row: Wrapped Modal & Copy Status Card
+            // Action Row: Summary Modal & Copy Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Button(
                     onClick = { showWrappedModal = true },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(48.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Insights, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Wrapped", fontWeight = FontWeight.Bold)
+                    Text("Studio Recap", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
                     onClick = {
-                        val statusSummary = "🎧 My Audity Status: \"$myStatusText\"\n🔥 5-Day Listening Streak • Top Artist: $topArtist • Top Song: ${topSong?.title ?: "Various"}"
+                        val statusSummary = "Audity Status: \"$myStatusText\" | 5-Day Streak | Top Artist: $topArtist | Top Track: ${topSong?.title ?: "Various"}"
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("Audity Status", statusSummary)
                         clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "Status copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Status copied to clipboard", Toast.LENGTH_SHORT).show()
                     },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .height(48.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Share, contentDescription = null)
+                    Icon(imageVector = Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share Status", fontWeight = FontWeight.Bold)
+                    Text("Share Status", fontWeight = FontWeight.SemiBold)
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
-    // Audity Wrapped Fullscreen Dialog
     if (showWrappedModal) {
         AlertDialog(
             onDismissRequest = { showWrappedModal = false },
@@ -527,103 +525,98 @@ fun AudityStatsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AutoAwesome,
+                        imageVector = Icons.Default.Insights,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Your Audity Wrapped",
-                        fontWeight = FontWeight.ExtraBold
+                        text = "Audity Studio Recap",
+                        fontWeight = FontWeight.Bold
                     )
                 }
             },
             text = {
                 Column(
-                    modifier = Modifier.padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0xFF5B108C),
-                                        Color(0xFF8E24AA),
-                                        Color(0xFF00695C)
+                                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        MaterialTheme.colorScheme.primaryContainer
                                     )
                                 )
                             )
-                            .padding(20.dp)
+                            .border(
+                                0.75.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(18.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                text = "CURRENT MOOD STATEMENT",
+                                text = "SESSION NOTE",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Bold
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "\"$myStatusText\"",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                             Text(
-                                text = "YOU LISTENED FOR",
+                                text = "TOTAL LISTENING TIME",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Bold
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "$listeningHours Hours",
-                                style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-
-                            Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
                                 text = "TOP ARTIST",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Bold
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = topArtist,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
-
                             Text(
-                                text = "MOST PLAYED SONG",
+                                text = "MOST PLAYED TRACK",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.8f),
-                                fontWeight = FontWeight.Bold
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = topSong?.title ?: "No track yet",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
                 }
             },
-            shape = RoundedCornerShape(28.dp)
+            shape = RoundedCornerShape(24.dp)
         )
     }
 
-    // Add Status Dialog
     if (showAddStatusDialog) {
         var statusTextAdd by remember { mutableStateOf("") }
         var selectedSongForStatus by remember { mutableStateOf<Song?>(null) }
@@ -641,14 +634,14 @@ fun AudityStatsSheet(
                             )
                             onUpdateStatusText(statusTextAdd)
                             showAddStatusDialog = false
-                            Toast.makeText(context, "Status saved successfully!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Status saved", Toast.LENGTH_SHORT).show()
                         } else {
                             Toast.makeText(context, "Status text cannot be empty", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Save & Publish", fontWeight = FontWeight.Bold)
+                    Text("Save", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -656,7 +649,7 @@ fun AudityStatsSheet(
                     Text("Cancel")
                 }
             },
-            title = { Text("Create New Status", fontWeight = FontWeight.Bold) },
+            title = { Text("Create Session Note", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -665,16 +658,15 @@ fun AudityStatsSheet(
                     OutlinedTextField(
                         value = statusTextAdd,
                         onValueChange = { statusTextAdd = it },
-                        label = { Text("What's on your mind / Mood") },
+                        label = { Text("Session note") },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Text(
-                        text = "Attach a Song (Optional):",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold
+                        text = "ATTACH A TRACK (OPTIONAL)",
+                        style = MaterialTheme.typography.labelSmall
                     )
 
                     LazyColumn(
@@ -692,7 +684,7 @@ fun AudityStatsSheet(
                                     .clickable {
                                         selectedSongForStatus = if (isSelected) null else song
                                     },
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Row(
                                     modifier = Modifier.padding(8.dp),
@@ -706,7 +698,7 @@ fun AudityStatsSheet(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(song.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(song.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                         Text(song.artist, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                     }
                                 }
@@ -715,11 +707,10 @@ fun AudityStatsSheet(
                     }
                 }
             },
-            shape = RoundedCornerShape(28.dp)
+            shape = RoundedCornerShape(24.dp)
         )
     }
 
-    // Delete Status Confirmation Dialog
     if (statusToDelete != null) {
         AlertDialog(
             onDismissRequest = { statusToDelete = null },
@@ -731,9 +722,9 @@ fun AudityStatsSheet(
                         Toast.makeText(context, "Status removed", Toast.LENGTH_SHORT).show()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Delete", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onError)
+                    Text("Delete", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -741,10 +732,9 @@ fun AudityStatsSheet(
                     Text("Cancel")
                 }
             },
-            title = { Text("Delete Status", fontWeight = FontWeight.Bold) },
-            text = { Text("Are you sure you want to remove this status item from history?") },
-            shape = RoundedCornerShape(28.dp)
+            title = { Text("Delete Note", fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to remove this note from history?") },
+            shape = RoundedCornerShape(24.dp)
         )
     }
 }
-

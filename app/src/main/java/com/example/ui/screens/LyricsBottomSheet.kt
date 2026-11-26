@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Lyrics
 import com.example.data.model.LyricsState
 import com.example.data.model.Song
+import com.example.ui.components.AuditySheetGrabber
 import com.example.ui.components.ManualLyricsSearchDialog
 import kotlinx.coroutines.launch
 
@@ -66,8 +67,10 @@ fun LyricsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { AuditySheetGrabber() },
         modifier = Modifier.testTag("lyrics_bottom_sheet"),
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.96f)
     ) {
         Column(
             modifier = Modifier

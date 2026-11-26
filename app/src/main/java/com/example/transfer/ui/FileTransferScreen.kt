@@ -1,13 +1,15 @@
 package com.example.transfer.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,8 +26,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Song
 import com.example.data.model.Video
+import com.example.transfer.model.TransferMetadata
 import com.example.transfer.model.TransferState
 import com.example.transfer.viewmodel.FileTransferViewModel
+import com.example.ui.components.AudityCanvasBackdrop
+import com.example.ui.components.AudityGlassIconButton
+import com.example.ui.components.AudityGlassSurface
+import com.example.ui.components.iosSpringPress
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.StudioMonoStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,8 +52,6 @@ fun FileTransferScreen(
     val selectedVideoIds by viewModel.selectedVideoIds.collectAsStateWithLifecycle()
     val discoveredDevices by viewModel.discoveredDevices.collectAsStateWithLifecycle()
     val transferState by viewModel.transferState.collectAsStateWithLifecycle()
-    val pendingIncomingConnection by viewModel.pendingIncomingConnection.collectAsStateWithLifecycle()
-    val pendingIncomingMetadata by viewModel.pendingIncomingMetadata.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
 
     val isWifiOn by viewModel.isWifiOn.collectAsStateWithLifecycle()
@@ -69,473 +76,580 @@ fun FileTransferScreen(
     val totalSelectedSizeBytes = selectedSongsSize + selectedVideosSize
 
     LaunchedEffect(selectedModeTab) {
+        viewModel.checkDeviceSettings()
         if (selectedModeTab == 1 && transferState is TransferState.Idle) {
             viewModel.startReceiverMode()
         }
     }
 
-    Scaffold(
-        modifier = modifier.testTag("file_transfer_screen"),
-        topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                Row(
+    BackHandler {
+        if (selectedModeTab == 0 && transferState !is TransferState.Idle) {
+            viewModel.resetToIdle()
+        } else {
+            viewModel.resetToIdle()
+            onNavigateBack()
+        }
+    }
+
+    AudityCanvasBackdrop(modifier = modifier.testTag("file_transfer_screen")) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.statusBars,
+            topBar = {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(
-                            onClick = {
-                                viewModel.resetToIdle()
-                                onNavigateBack()
-                            },
-                            modifier = Modifier.testTag("transfer_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowBack,
-                                contentDescription = "Back",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Smartshare",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Black,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "P2P",
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "High-Speed Peer-to-Peer File Sharing",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            if (selectedModeTab == 0 && transferState is TransferState.Idle) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 8.dp,
-                    shadowElevation = 8.dp,
-                    modifier = Modifier.fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 10.dp, bottom = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(16.dp),
+                            .padding(start = 14.dp, end = 20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text(
-                                text = "$totalSelectedCount items selected",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            AudityGlassIconButton(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                onClick = {
+                                    viewModel.resetToIdle()
+                                    onNavigateBack()
+                                },
+                                visualSize = 40.dp,
+                                modifier = Modifier.testTag("transfer_back_button")
                             )
-                            Text(
-                                text = "Total: ${formatFileSize(totalSelectedSizeBytes)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                            Column {
+                                Text(
+                                    text = "WI-FI DIRECT P2P",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    letterSpacing = 1.2.sp
+                                )
+                                Text(
+                                    text = "Smartshare",
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
                         }
 
-                        Button(
-                            onClick = { viewModel.startDiscovery() },
-                            enabled = totalSelectedCount > 0,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.testTag("transfer_send_continue_button")
-                        ) {
-                            Text("Find Devices")
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Beautiful modern capsule segmented control
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 1.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val tabsList = listOf(
-                        Triple(0, Icons.Default.CloudUpload, "Send"),
-                        Triple(1, Icons.Default.CloudDownload, "Receive"),
-                        Triple(2, Icons.Default.History, "History")
-                    )
-                    
-                    tabsList.forEach { (index, icon, label) ->
-                        val isSelected = selectedModeTab == index
-                        val containerColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                        val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                        
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(containerColor)
-                                .clickable {
-                                    selectedModeTab = index
-                                    if (index == 0) {
-                                        viewModel.resetToIdle()
-                                    } else if (index == 1) {
-                                        viewModel.startReceiverMode()
-                                    }
-                                }
-                                .testTag(if (index == 0) "mode_tab_send" else if (index == 1) "mode_tab_receive" else "mode_tab_history"),
-                            contentAlignment = Alignment.Center
+                        AudityGlassSurface(
+                            shape = CircleShape,
+                            tintAlpha = 0.72f
                         ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = contentColor
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
                                 )
                                 Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = contentColor
+                                    text = "OFFLINE",
+                                    style = StudioMonoStyle,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
                     }
                 }
-            }
-
-            Box(modifier = Modifier.weight(1f)) {
-                when (selectedModeTab) {
-                    0 -> { // SEND MODE
-                        when (val state = transferState) {
-                            is TransferState.Idle -> {
-                                SendFileSelectionTab(
-                                    songs = songs,
-                                    videos = videos,
-                                    selectedSongIds = selectedSongIds,
-                                    selectedVideoIds = selectedVideoIds,
-                                    onToggleSong = { viewModel.toggleSongSelection(it) },
-                                    onSelectAllSongs = { viewModel.selectAllSongs(songs) },
-                                    onDeselectAllSongs = { viewModel.deselectAllSongs() },
-                                    onToggleVideo = { viewModel.toggleVideoSelection(it) },
-                                    onSelectAllVideos = { viewModel.selectAllVideos(videos) },
-                                    onDeselectAllVideos = { viewModel.deselectAllVideos() },
-                                    onProceedToDiscovery = {
-                                        viewModel.startDiscovery()
-                                    }
-                                )
-                            }
-                            is TransferState.Discovering -> {
-                                DeviceDiscoveryView(
-                                    deviceName = deviceName,
-                                    discoveredDevices = discoveredDevices,
-                                    onConnectToDevice = { device ->
-                                        viewModel.connectToDevice(device, songs, videos)
-                                    },
-                                    onCancelDiscovery = {
-                                        viewModel.resetToIdle()
-                                    }
-                                )
-                            }
-                            is TransferState.Connecting -> {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        CircularProgressIndicator(modifier = Modifier.size(48.dp))
-                                        Text(
-                                            text = "Connecting to ${state.deviceName}...",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        OutlinedButton(
-                                            onClick = { viewModel.cancelTransfer() },
-                                            modifier = Modifier.testTag("cancel_connecting_button")
-                                        ) {
-                                            Text("Cancel")
+            },
+            bottomBar = {
+                if (selectedModeTab == 0 && transferState is TransferState.Idle) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        AudityGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
+                            tintAlpha = 0.88f,
+                            shadowElevation = 14.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (totalSelectedCount == 0) {
+                                            "No files selected"
+                                        } else {
+                                            "$totalSelectedCount ${if (totalSelectedCount == 1) "file" else "files"} ready"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (totalSelectedCount > 0) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         }
-                                    }
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = if (totalSelectedCount == 0) {
+                                            "Choose songs or videos above"
+                                        } else {
+                                            "TOTAL ${formatFileSize(totalSelectedSizeBytes)}"
+                                        },
+                                        style = if (totalSelectedCount > 0) StudioMonoStyle else MaterialTheme.typography.bodySmall,
+                                        color = if (totalSelectedCount > 0) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                        }
+                                    )
                                 }
-                            }
-                            is TransferState.WaitingVerification -> {
-                                VerificationCodeCard(
-                                    code = state.code,
-                                    peerName = state.peerName,
-                                    isSender = state.isSender,
-                                    onCancel = { viewModel.cancelTransfer() }
-                                )
-                            }
-                            is TransferState.Transferring -> {
-                                TransferProgressView(
-                                    state = state,
-                                    onCancel = { viewModel.cancelTransfer() }
-                                )
-                            }
-                            is TransferState.Completed -> {
-                                TransferCompletionCard(
-                                    state = state,
-                                    onDone = {
-                                        viewModel.resetToIdle()
-                                        onCompleteRescanMedia()
-                                    }
-                                )
-                            }
-                            is TransferState.Error -> {
-                                TransferErrorCard(
-                                    message = state.message,
-                                    onRetry = { viewModel.resetToIdle() }
-                                )
-                            }
-                            else -> {
-                                SendFileSelectionTab(
-                                    songs = songs,
-                                    videos = videos,
-                                    selectedSongIds = selectedSongIds,
-                                    selectedVideoIds = selectedVideoIds,
-                                    onToggleSong = { viewModel.toggleSongSelection(it) },
-                                    onSelectAllSongs = { viewModel.selectAllSongs(songs) },
-                                    onDeselectAllSongs = { viewModel.deselectAllSongs() },
-                                    onToggleVideo = { viewModel.toggleVideoSelection(it) },
-                                    onSelectAllVideos = { viewModel.selectAllVideos(videos) },
-                                    onDeselectAllVideos = { viewModel.deselectAllVideos() },
-                                    onProceedToDiscovery = { viewModel.startDiscovery() }
-                                )
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Button(
+                                    onClick = { viewModel.startDiscovery() },
+                                    enabled = totalSelectedCount > 0,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .iosSpringPress(enabled = totalSelectedCount > 0)
+                                        .testTag("transfer_send_continue_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.WifiTethering,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Find Devices",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                // Frosted Glass 3-Mode Segmented Control
+                AudityGlassSurface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    tintAlpha = 0.72f
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val tabsList = listOf(
+                            Triple(0, Icons.Default.CloudUpload, "Send"),
+                            Triple(1, Icons.Default.CloudDownload, "Receive"),
+                            Triple(2, Icons.Default.History, "History")
+                        )
 
-                    1 -> { // RECEIVE MODE
-                        when (val state = transferState) {
-                            is TransferState.Discovering, is TransferState.Idle, is TransferState.Connecting -> {
-                                val infiniteTransition = rememberInfiniteTransition(label = "receiver_pulse")
-                                val pulseScale by infiniteTransition.animateFloat(
-                                    initialValue = 0.8f,
-                                    targetValue = 1.25f,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(1500, easing = LinearOutSlowInEasing),
-                                        repeatMode = RepeatMode.Reverse
+                        tabsList.forEach { (index, icon, label) ->
+                            val isSelected = selectedModeTab == index
+                            val containerColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                            val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .iosSpringPress(pressedScale = 0.96f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(containerColor)
+                                    .clickable {
+                                        selectedModeTab = index
+                                        if (index == 0) {
+                                            viewModel.resetToIdle()
+                                        } else if (index == 1) {
+                                            viewModel.startReceiverMode()
+                                        }
+                                    }
+                                    .testTag(
+                                        when (index) {
+                                            0 -> "mode_tab_send"
+                                            1 -> "mode_tab_receive"
+                                            else -> "mode_tab_history"
+                                        }
                                     ),
-                                    label = "pulse"
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                        ),
-                                        shape = RoundedCornerShape(28.dp),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = contentColor
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = contentColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when (selectedModeTab) {
+                        0 -> { // SEND MODE
+                            when (val state = transferState) {
+                                is TransferState.Idle -> {
+                                    SendFileSelectionTab(
+                                        songs = songs,
+                                        videos = videos,
+                                        selectedSongIds = selectedSongIds,
+                                        selectedVideoIds = selectedVideoIds,
+                                        onToggleSong = { viewModel.toggleSongSelection(it) },
+                                        onSelectAllSongs = { viewModel.selectAllSongs(songs) },
+                                        onDeselectAllSongs = { viewModel.deselectAllSongs() },
+                                        onToggleVideo = { viewModel.toggleVideoSelection(it) },
+                                        onSelectAllVideos = { viewModel.selectAllVideos(videos) },
+                                        onDeselectAllVideos = { viewModel.deselectAllVideos() },
+                                        onProceedToDiscovery = { viewModel.startDiscovery() },
+                                        onRescanMedia = onCompleteRescanMedia
+                                    )
+                                }
+                                is TransferState.Discovering -> {
+                                    DeviceDiscoveryView(
+                                        deviceName = deviceName,
+                                        discoveredDevices = discoveredDevices,
+                                        onConnectToDevice = { device ->
+                                            viewModel.connectToDevice(device, songs, videos)
+                                        },
+                                        onCancelDiscovery = { viewModel.resetToIdle() },
+                                        isWifiOn = isWifiOn,
+                                        isLocationOn = isLocationOn,
+                                        isPermissionGranted = isPermissionGranted,
+                                        p2pSupported = p2pSupported,
+                                        onOpenWifiSettings = { viewModel.openWifiSettings() },
+                                        onOpenLocationSettings = { viewModel.openLocationSettings() },
+                                        onOpenAppSettings = { viewModel.openAppSettings() },
+                                        onRefreshSettings = { viewModel.checkDeviceSettings() },
+                                        onSearchAgain = { viewModel.startDiscovery() }
+                                    )
+                                }
+                                is TransferState.Connecting -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Column(
+                                        AudityGlassSurface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(28.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                                .widthIn(max = 420.dp),
+                                            shape = RoundedCornerShape(26.dp),
+                                            tintAlpha = 0.78f
                                         ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier.size(100.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(90.dp)
-                                                        .scale(pulseScale)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(64.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.WifiTethering,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.size(36.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            Text(
-                                                text = "Ready to Receive",
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                                shape = RoundedCornerShape(12.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Phonelink,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Text(
-                                                        text = deviceName,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                }
-                                            }
-
-                                            Text(
-                                                text = "Keep this screen open. The sending device will select your device to initiate a fast offline transfer.",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                textAlign = TextAlign.Center
-                                            )
-
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(28.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(16.dp)
                                             ) {
                                                 CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(48.dp),
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
-                                                    text = "Waiting for connections...",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = "Connecting to ${state.deviceName}...",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    textAlign = TextAlign.Center
                                                 )
+                                                OutlinedButton(
+                                                    onClick = { viewModel.cancelTransfer() },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .iosSpringPress()
+                                                        .testTag("cancel_connecting_button")
+                                                ) {
+                                                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            is TransferState.WaitingConnectionAcceptance -> {
-                                ConnectionRequestCard(
-                                    peerName = state.peerName,
-                                    onAccept = { viewModel.respondToIncomingConnection(true) },
-                                    onDecline = { viewModel.respondToIncomingConnection(false) }
-                                )
-                            }
-                            is TransferState.WaitingVerification -> {
-                                VerificationCodeCard(
-                                    code = state.code,
-                                    peerName = state.peerName,
-                                    isSender = false,
-                                    onCancel = { viewModel.cancelTransfer() }
-                                )
-                            }
-                            is TransferState.WaitingTransferConfirmation -> {
-                                IncomingFilesConfirmationCard(
-                                    metadata = state.metadata,
-                                    onAccept = {
-                                        viewModel.confirmIncomingTransfer(true) {
+                                is TransferState.WaitingVerification -> {
+                                    VerificationCodeCard(
+                                        code = state.code,
+                                        peerName = state.peerName,
+                                        isSender = state.isSender,
+                                        onCancel = { viewModel.cancelTransfer() }
+                                    )
+                                }
+                                is TransferState.Transferring -> {
+                                    TransferProgressView(
+                                        state = state,
+                                        onCancel = { viewModel.cancelTransfer() }
+                                    )
+                                }
+                                is TransferState.Completed -> {
+                                    TransferCompletionCard(
+                                        state = state,
+                                        onDone = {
+                                            viewModel.resetToIdle()
                                             onCompleteRescanMedia()
                                         }
-                                    },
-                                    onDecline = {
-                                        viewModel.confirmIncomingTransfer(false) {
-                                            onCompleteRescanMedia()
-                                        }
-                                    }
-                                )
-                            }
-                            is TransferState.Transferring -> {
-                                TransferProgressView(
-                                    state = state,
-                                    onCancel = { viewModel.cancelTransfer() }
-                                )
-                            }
-                            is TransferState.Completed -> {
-                                TransferCompletionCard(
-                                    state = state,
-                                    onDone = {
-                                        viewModel.resetToIdle()
-                                        onCompleteRescanMedia()
-                                    }
-                                )
-                            }
-                            is TransferState.Error -> {
-                                TransferErrorCard(
-                                    message = state.message,
-                                    onRetry = { viewModel.startReceiverMode() }
-                                )
+                                    )
+                                }
+                                is TransferState.Error -> {
+                                    TransferErrorCard(
+                                        message = state.message,
+                                        onRetry = { viewModel.resetToIdle() }
+                                    )
+                                }
+                                else -> {
+                                    SendFileSelectionTab(
+                                        songs = songs,
+                                        videos = videos,
+                                        selectedSongIds = selectedSongIds,
+                                        selectedVideoIds = selectedVideoIds,
+                                        onToggleSong = { viewModel.toggleSongSelection(it) },
+                                        onSelectAllSongs = { viewModel.selectAllSongs(songs) },
+                                        onDeselectAllSongs = { viewModel.deselectAllSongs() },
+                                        onToggleVideo = { viewModel.toggleVideoSelection(it) },
+                                        onSelectAllVideos = { viewModel.selectAllVideos(videos) },
+                                        onDeselectAllVideos = { viewModel.deselectAllVideos() },
+                                        onProceedToDiscovery = { viewModel.startDiscovery() },
+                                        onRescanMedia = onCompleteRescanMedia
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    2 -> { // HISTORY MODE
-                        TransferHistoryView(history = history)
+                        1 -> { // RECEIVE MODE
+                            when (val state = transferState) {
+                                is TransferState.Discovering, is TransferState.Idle, is TransferState.Connecting -> {
+                                    val infiniteTransition = rememberInfiniteTransition(label = "receiver_pulse")
+                                    val pulseScale by infiniteTransition.animateFloat(
+                                        initialValue = 0.85f,
+                                        targetValue = 1.25f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(1500, easing = LinearOutSlowInEasing),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "pulse"
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AudityGlassSurface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .widthIn(max = 440.dp),
+                                            shape = RoundedCornerShape(26.dp),
+                                            tintAlpha = 0.78f
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(28.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.size(100.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(92.dp)
+                                                            .scale(pulseScale)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                                    )
+                                                    Surface(
+                                                        modifier = Modifier.size(64.dp),
+                                                        shape = CircleShape,
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        border = BorderStroke(
+                                                            0.75.dp,
+                                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                        )
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.WifiTethering,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(32.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                Text(
+                                                    text = "Ready to Receive",
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    border = BorderStroke(
+                                                        0.75.dp,
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                    )
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Phonelink,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                        Text(
+                                                            text = deviceName,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+
+                                                Text(
+                                                    text = "Keep this screen open. The sending device will select your phone to initiate a fast offline transfer.",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    textAlign = TextAlign.Center
+                                                )
+
+                                                Spacer(modifier = Modifier.height(4.dp))
+
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(16.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Text(
+                                                        text = "LISTENING FOR PEERS",
+                                                        style = StudioMonoStyle,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                is TransferState.WaitingConnectionAcceptance -> {
+                                    ConnectionRequestCard(
+                                        peerName = state.peerName,
+                                        onAccept = { viewModel.respondToIncomingConnection(true) },
+                                        onDecline = { viewModel.respondToIncomingConnection(false) }
+                                    )
+                                }
+                                is TransferState.WaitingVerification -> {
+                                    VerificationCodeCard(
+                                        code = state.code,
+                                        peerName = state.peerName,
+                                        isSender = false,
+                                        onCancel = { viewModel.cancelTransfer() }
+                                    )
+                                }
+                                is TransferState.WaitingTransferConfirmation -> {
+                                    IncomingFilesConfirmationCard(
+                                        metadata = state.metadata,
+                                        onAccept = {
+                                            viewModel.confirmIncomingTransfer(true) {
+                                                onCompleteRescanMedia()
+                                            }
+                                        },
+                                        onDecline = {
+                                            viewModel.confirmIncomingTransfer(false) {
+                                                onCompleteRescanMedia()
+                                            }
+                                        }
+                                    )
+                                }
+                                is TransferState.Transferring -> {
+                                    TransferProgressView(
+                                        state = state,
+                                        onCancel = { viewModel.cancelTransfer() }
+                                    )
+                                }
+                                is TransferState.Completed -> {
+                                    TransferCompletionCard(
+                                        state = state,
+                                        onDone = {
+                                            viewModel.resetToIdle()
+                                            onCompleteRescanMedia()
+                                        }
+                                    )
+                                }
+                                is TransferState.Error -> {
+                                    TransferErrorCard(
+                                        message = state.message,
+                                        onRetry = { viewModel.startReceiverMode() }
+                                    )
+                                }
+                            }
+                        }
+
+                        2 -> { // HISTORY MODE
+                            TransferHistoryView(history = history)
+                        }
                     }
                 }
             }
@@ -555,13 +669,12 @@ fun ConnectionRequestCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            shape = RoundedCornerShape(24.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        AudityGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp),
+            shape = RoundedCornerShape(26.dp),
+            tintAlpha = 0.78f
         ) {
             Column(
                 modifier = Modifier
@@ -570,17 +683,27 @@ fun ConnectionRequestCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Phonelink,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Phonelink,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
 
                 Text(
-                    text = "Incoming Connection Request",
+                    text = "Incoming Connection",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
@@ -594,25 +717,31 @@ fun ConnectionRequestCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedButton(
                         onClick = onDecline,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
+                            .iosSpringPress()
                             .testTag("decline_connection_button")
                     ) {
-                        Text("Decline")
+                        Text("Decline", fontWeight = FontWeight.SemiBold)
                     }
 
                     Button(
                         onClick = onAccept,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
+                            .iosSpringPress()
                             .testTag("accept_connection_button")
                     ) {
-                        Text("Accept")
+                        Text("Accept", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -633,13 +762,12 @@ fun VerificationCodeCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            shape = RoundedCornerShape(24.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        AudityGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp),
+            shape = RoundedCornerShape(26.dp),
+            tintAlpha = 0.78f
         ) {
             Column(
                 modifier = Modifier
@@ -648,41 +776,53 @@ fun VerificationCodeCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Security,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
 
                 Text(
                     text = "Verify Connection",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = "Security Verification Code:",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "SECURITY CODE",
+                    style = StudioMonoStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
                 ) {
                     Text(
                         text = code,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        letterSpacing = 4.sp,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        letterSpacing = 6.sp,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
                     )
                 }
 
                 Text(
-                    text = "Make sure this verification code matches the code displayed on $peerName.",
+                    text = "Confirm this verification code matches the code displayed on $peerName.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -690,11 +830,14 @@ fun VerificationCodeCard(
 
                 OutlinedButton(
                     onClick = onCancel,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
+                        .iosSpringPress()
                         .testTag("cancel_verification_button")
                 ) {
-                    Text("Cancel")
+                    Text("Cancel", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -703,7 +846,7 @@ fun VerificationCodeCard(
 
 @Composable
 fun IncomingFilesConfirmationCard(
-    metadata: com.example.transfer.model.TransferMetadata,
+    metadata: TransferMetadata,
     onAccept: () -> Unit,
     onDecline: () -> Unit
 ) {
@@ -716,44 +859,54 @@ fun IncomingFilesConfirmationCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            shape = RoundedCornerShape(24.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        AudityGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp),
+            shape = RoundedCornerShape(26.dp),
+            tintAlpha = 0.78f
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.CloudDownload,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.CloudDownload,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
 
                 Text(
                     text = "Incoming File Transfer",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = "From: ${metadata.senderDeviceName}",
+                    text = "From ${metadata.senderDeviceName}",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -763,37 +916,45 @@ fun IncomingFilesConfirmationCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Files Summary:",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "FILES SUMMARY",
+                            style = StudioMonoStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (musicCount > 0) {
                             Text(
-                                text = "• $musicCount Music files",
+                                text = "• $musicCount Music ${if (musicCount == 1) "file" else "files"}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         if (videoCount > 0) {
                             Text(
-                                text = "• $videoCount Video files",
+                                text = "• $videoCount Video ${if (videoCount == 1) "file" else "files"}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Total Size:",
+                                text = "Total Size",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = formatFileSize(metadata.totalSize),
-                                style = MaterialTheme.typography.titleSmall,
+                                style = StudioMonoStyle,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -807,20 +968,26 @@ fun IncomingFilesConfirmationCard(
                 ) {
                     OutlinedButton(
                         onClick = onDecline,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
+                            .iosSpringPress()
                             .testTag("decline_transfer_button")
                     ) {
-                        Text("Decline")
+                        Text("Decline", fontWeight = FontWeight.SemiBold)
                     }
 
                     Button(
                         onClick = onAccept,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
+                            .iosSpringPress()
                             .testTag("accept_transfer_button")
                     ) {
-                        Text("Accept Transfer")
+                        Text("Accept", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -839,74 +1006,82 @@ fun TransferCompletionCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            shape = RoundedCornerShape(24.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        AudityGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp),
+            shape = RoundedCornerShape(26.dp),
+            accentHighlight = true,
+            tintAlpha = 0.80f
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
                 }
 
                 Text(
-                    text = "Transfer Complete!",
+                    text = "Transfer Complete",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = if (state.isSender)
+                    text = if (state.isSender) {
                         "${state.totalItems} files sent successfully to ${state.peerName}"
-                    else
-                        "${state.totalItems} files received successfully from ${state.peerName}",
+                    } else {
+                        "${state.totalItems} files received successfully from ${state.peerName}"
+                    },
                     style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
                 Text(
-                    text = "Total transferred: ${formatFileSize(state.totalSizeBytes)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "TRANSFERRED ${formatFileSize(state.totalSizeBytes)}",
+                    style = StudioMonoStyle,
+                    color = MaterialTheme.colorScheme.primary
                 )
 
                 if (!state.isSender) {
                     Text(
                         text = "New files have been scanned and added to your Audity library.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
 
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Button(
                     onClick = onDone,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
+                        .iosSpringPress()
                         .testTag("transfer_done_button")
                 ) {
-                    Text("Done")
+                    Text("Done", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -924,52 +1099,66 @@ fun TransferErrorCard(
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer
-            ),
-            shape = RoundedCornerShape(24.dp)
+        AudityGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp),
+            shape = RoundedCornerShape(26.dp),
+            tintAlpha = 0.78f
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Error,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(48.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
 
                 Text(
                     text = "Transfer Interrupted",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onErrorContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
+                Spacer(modifier = Modifier.height(4.dp))
+
                 Button(
                     onClick = onRetry,
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onErrorContainer,
-                        contentColor = MaterialTheme.colorScheme.errorContainer
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
+                        .iosSpringPress()
                         .testTag("transfer_retry_button")
                 ) {
-                    Text("Done / Retry")
+                    Text("Done / Retry", fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,13 +24,13 @@ fun FolderItemRow(
     onFolderClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    AudityGlassSurface(
+        onClick = onFolderClick,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onFolderClick() }
             .testTag("folder_row_${folder.name}"),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        shape = RoundedCornerShape(16.dp),
+        tintAlpha = 0.70f
     ) {
         Row(
             modifier = Modifier
@@ -41,14 +42,14 @@ fun FolderItemRow(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Folder,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(28.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
                 )
             }
 

@@ -117,7 +117,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val myStatusText: StateFlow<String> = preferencesRepository.myStatusText.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = "Vibing with Audity 🎧"
+        initialValue = "In Studio Session"
     )
 
     val allSongs: StateFlow<List<Song>> = musicRepository.allSongs.stateIn(
@@ -144,10 +144,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = ThemeMode.DARK
     )
 
-    val hasCompletedOnboarding: StateFlow<Boolean> = preferencesRepository.hasCompletedOnboarding.stateIn(
+    val hasCompletedOnboarding: StateFlow<Boolean?> = preferencesRepository.hasCompletedOnboarding.stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = true
+        started = SharingStarted.Eagerly,
+        initialValue = null
     )
 
     fun setHasCompletedOnboarding(completed: Boolean) {
@@ -467,7 +467,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val equalizerPreset: StateFlow<String> = preferencesRepository.equalizerPreset.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = "AV_ENHANCED"
+        initialValue = "STUDIO_PUNCH"
     )
 
     val bassBoostEnabled: StateFlow<Boolean> = preferencesRepository.bassBoostEnabled.stateIn(

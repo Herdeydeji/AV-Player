@@ -104,6 +104,7 @@ class MusicRepository(
         }.sortedBy { it.name.lowercase() }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val playlists: Flow<List<Playlist>> = dao.getAllPlaylists().flatMapLatest { entities ->
         if (entities.isEmpty()) {
             flowOf(emptyList())

@@ -1,14 +1,15 @@
 package com.example.transfer.ui
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.transfer.model.DiscoveredDevice
+import com.example.ui.theme.StudioMonoStyle
 
 @Composable
 fun DeviceDiscoveryView(
@@ -43,8 +45,8 @@ fun DeviceDiscoveryView(
 
     val infiniteTransition = rememberInfiniteTransition(label = "radar")
     val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1.3f,
+        initialValue = 0.85f,
+        targetValue = 1.28f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -55,19 +57,19 @@ fun DeviceDiscoveryView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Setup Assistant / Requirements Checklist if something is missing
         if (!isWifiOn || !isPermissionGranted || !isLocationOn || !p2pSupported) {
-            Card(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                ),
-                shape = RoundedCornerShape(20.dp)
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(18.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -76,20 +78,39 @@ fun DeviceDiscoveryView(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            text = "Action Required Before Connecting",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Setup Required Before Connecting",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onRefreshSettings,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh device status",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     if (!isWifiOn) {
@@ -98,7 +119,11 @@ fun DeviceDiscoveryView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("• Wi-Fi is turned off", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(
+                                "• Wi-Fi is turned off",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             TextButton(onClick = onOpenWifiSettings) {
                                 Text("Turn On Wi-Fi", fontWeight = FontWeight.Bold)
                             }
@@ -111,7 +136,11 @@ fun DeviceDiscoveryView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("• Nearby devices permission missing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(
+                                "• Nearby devices permission missing",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             TextButton(onClick = onOpenAppSettings) {
                                 Text("Allow Permission", fontWeight = FontWeight.Bold)
                             }
@@ -124,7 +153,11 @@ fun DeviceDiscoveryView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("• Location mode disabled", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text(
+                                "• Location mode disabled",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             TextButton(onClick = onOpenLocationSettings) {
                                 Text("Turn On Location", fontWeight = FontWeight.Bold)
                             }
@@ -134,22 +167,19 @@ fun DeviceDiscoveryView(
             }
         }
 
-        // Radar pulse banner
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            shape = RoundedCornerShape(20.dp)
+        // Radar Pulse Banner
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(22.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -160,55 +190,51 @@ fun DeviceDiscoveryView(
                             .size(72.dp)
                             .scale(pulseScale)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
+                    Surface(
+                        modifier = Modifier.size(54.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.WifiTethering,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(32.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.WifiTethering,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
 
                 Text(
-                    text = "Finding Nearby Audity Devices...",
+                    text = "Scanning Nearby Devices",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = "Your device: $deviceName",
+                    text = "This device: $deviceName",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "100% Offline • No Internet Required",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    Text(
+                        text = "100% OFFLINE • DIRECT WI-FI",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        style = StudioMonoStyle,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -216,22 +242,27 @@ fun DeviceDiscoveryView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(top = 12.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Nearby Devices (${discoveredDevices.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                text = "NEARBY DEVICES (${discoveredDevices.size})",
+                style = StudioMonoStyle,
                 color = MaterialTheme.colorScheme.primary
             )
 
-            TextButton(onClick = { showGuideDialog = true }) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(imageVector = Icons.Default.Help, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("How to Connect", style = MaterialTheme.typography.labelMedium)
-                }
+            TextButton(
+                onClick = { showGuideDialog = true },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("How to Connect", style = MaterialTheme.typography.labelMedium)
             }
         }
 
@@ -245,30 +276,39 @@ fun DeviceDiscoveryView(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier.padding(20.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(34.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 3.dp
+                    )
                     Text(
-                        text = "Searching for nearby phones running Audity...",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Looking for nearby Audity phones...",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Ask the other phone to open Smartshare → Receive.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
-                    Text(
-                        text = "Make sure the other phone has Audity open and is on the Receive screen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center
-                    )
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onSearchAgain) {
-                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Search Again")
-                        }
+                    OutlinedButton(
+                        onClick = onSearchAgain,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Search Again", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -280,42 +320,44 @@ fun DeviceDiscoveryView(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(discoveredDevices, key = { it.id }) { device ->
-                    Card(
+                    Surface(
+                        onClick = { onConnectToDevice(device) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onConnectToDevice(device) }
                             .testTag("discovered_device_${device.id}"),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
+                            Surface(
+                                modifier = Modifier.size(44.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Phonelink,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Phonelink,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = device.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = device.status,
@@ -326,10 +368,12 @@ fun DeviceDiscoveryView(
 
                             Button(
                                 onClick = { onConnectToDevice(device) },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.testTag("connect_device_button")
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .testTag("connect_device_button")
                             ) {
-                                Text("Connect")
+                                Text("Connect", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -337,37 +381,53 @@ fun DeviceDiscoveryView(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         OutlinedButton(
             onClick = onCancelDiscovery,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp)
+                .height(48.dp)
                 .testTag("cancel_discovery_button")
         ) {
-            Text("Cancel Search")
+            Text("Cancel Search", fontWeight = FontWeight.SemiBold)
         }
     }
 
     if (showGuideDialog) {
         AlertDialog(
             onDismissRequest = { showGuideDialog = false },
-            icon = { Icon(imageVector = Icons.Default.Help, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("How to Connect Two Phones") },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text("How to Connect Two Phones", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. On both phones: Turn on Wi-Fi and allow Nearby Devices permission.", style = MaterialTheme.typography.bodyMedium)
-                    Text("2. On the Receiving phone: Tap the 'Receive' tab and keep the screen open.", style = MaterialTheme.typography.bodyMedium)
-                    Text("3. On the Sending phone: Select music/videos, tap 'Find Devices', and tap 'Connect' when the receiver appears.", style = MaterialTheme.typography.bodyMedium)
-                    Text("4. Accept the connection request on the receiver and start fast offline transfer!", style = MaterialTheme.typography.bodyMedium)
+                    Text("1. Turn on Wi-Fi and allow Nearby Devices permission on both phones.", style = MaterialTheme.typography.bodyMedium)
+                    Text("2. On the receiving phone, open Smartshare → Receive and keep the screen open.", style = MaterialTheme.typography.bodyMedium)
+                    Text("3. On the sending phone, choose files, tap Find Devices, and tap Connect.", style = MaterialTheme.typography.bodyMedium)
+                    Text("4. Accept the connection prompt on the receiver to start transferring.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Note: No internet or mobile data is required. Transfer is 100% peer-to-peer local.", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Transfers happen 100% offline over local Wi-Fi Direct with zero mobile data.",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = { showGuideDialog = false }) {
-                    Text("Got It")
+                Button(
+                    onClick = { showGuideDialog = false },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Got It", fontWeight = FontWeight.Bold)
                 }
             }
         )
